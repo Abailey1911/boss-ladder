@@ -2,6 +2,7 @@ package com.bossladder;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,5 +109,61 @@ public class AttemptTest
 		assertTrue(a.lateLoot(0, 5_000, 1000 + 60_000));
 		assertEquals(65_000, a.results.get(0).loot);
 		assertEquals(63_000, a.rungStartTotal);
+	}
+
+	/** A whole two-boss run: kill, loot, sell, buy, eat, bank withdrawal, splits and luck. */
+	@Test
+	public void simulatedRun()
+	{
+		Ladder l = Ladder.of(Arrays.asList("Brutus", "Obor"));
+		Attempt a = start(m(ItemID.COINS, 10_000_000, WHIP, 1));
+		a.ladder.addAll(Arrays.asList("Brutus", "Obor"));
+		Map<Integer, Long> bank = m(ItemID.COINS, 10_000_000, WHIP, 1);
+
+		// Brutus: kill, 30k of loot lands
+		a.kills.put("Brutus", 1);
+		assertTrue(a.rungDone(l.rungs().get(0)));
+		a.rungLoot += 30_000;
+		a.lootTotal += 30_000;
+		a.finishRung(l.rungs().get(0), 1_000);
+		assertEquals(1, a.rung);
+		// pick up the loot (worth 30k as coins after selling), eat nothing
+		Map<Integer, Long> owned = Money.sum(bank, m(ItemID.COINS, 30_000));
+		long total = a.currentTotal(owned, P);
+		assertEquals(30_000, total);
+		Attempt.RungResult brutus = a.closeRung(l, total);
+		brutus.expected = 20_000;
+		assertEquals(0, brutus.supplies);
+
+		// Obor: buy 10 sharks with boss GP, eat 7, get 5k loot
+		owned = Money.sum(bank, m(ItemID.COINS, 20_000, SHARK, 10));
+		assertEquals(30_000, a.currentTotal(owned, P));
+		owned = Money.sum(bank, m(ItemID.COINS, 20_000, SHARK, 3));
+		a.kills.put("Obor", 1);
+		a.rungLoot += 5_000;
+		a.lootTotal += 5_000;
+		a.finishRung(l.rungs().get(1), 2_000);
+		owned = Money.sum(bank, m(ItemID.COINS, 25_000, SHARK, 3));
+		total = a.currentTotal(owned, P);
+		assertEquals(28_000, total);
+		assertEquals(7_000, a.supplies(total));
+		Attempt.RungResult obor = a.closeRung(l, total);
+		obor.expected = 10_000;
+		assertEquals(7_000, obor.supplies);
+		assertEquals(5_000, obor.loot);
+
+		// then the whip comes out of the starting bank: GP from bosses goes negative
+		bank = m(ItemID.COINS, 10_000_000);
+		assertEquals(1, a.useStash(bank, P, N).size());
+		owned = Money.sum(bank, m(WHIP, 1, ItemID.COINS, 25_000, SHARK, 3));
+		assertEquals(25_000 - 1_500_000, a.gp(owned));
+		assertEquals(28_000, a.currentTotal(owned, P));
+
+		long[] lk = a.luck();
+		assertEquals(35_000, lk[0]);
+		assertEquals(30_000, lk[1]);
+		assertEquals("117%", Luck.percent(lk[0], lk[1]));
+		assertEquals(2, a.results.size());
+		assertEquals(35_000, a.lootTotal);
 	}
 }

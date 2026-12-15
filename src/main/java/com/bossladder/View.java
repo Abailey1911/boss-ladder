@@ -15,6 +15,7 @@ final class View
 		boolean ahead;
 		long loot;
 		long supplies;
+		String luck = "";
 	}
 
 	static final class FlagRow
@@ -56,4 +57,8 @@ final class View
 	List<String> recent = new ArrayList<>();
 	List<Past> history = new ArrayList<>();
 	String pb = "";
+	/** Luck over finished bosses: loot vs what the wiki drop tables expect. Empty until one counts. */
+	String luck = "";
+	long luckLoot;
+	long luckExpected;
 }

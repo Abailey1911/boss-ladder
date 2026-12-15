@@ -40,6 +40,9 @@ final class LadderStore
 		long loot;
 		long total;
 		int flags;
+		/** Luck meter totals: loot and expected loot over bosses that have a drop table. */
+		long luckLoot;
+		long luckExpected;
 		/** Time from the start to each rung's last kill, in ladder order. */
 		List<Long> splits = new ArrayList<>();
 	}
@@ -49,8 +52,13 @@ final class LadderStore
 
 	LadderStore(Gson gson, long accountHash)
 	{
+		this(gson, new File(ROOT, Long.toString(accountHash)));
+	}
+
+	LadderStore(Gson gson, File dir)
+	{
 		this.gson = gson;
-		this.dir = new File(ROOT, Long.toString(accountHash));
+		this.dir = dir;
 	}
 
 	File dir()
@@ -77,7 +85,13 @@ final class LadderStore
 		}
 		catch (Exception e)
 		{
-			log.warn("Boss Ladder: couldn't read {}", f, e);
+			// Keep the unreadable file instead of saving an empty state over it.
+			File bad = new File(dir, "state.json.unreadable-" + System.currentTimeMillis());
+			log.warn("Boss Ladder: couldn't read {}, kept it as {}", f, bad.getName(), e);
+			if (!f.renameTo(bad))
+			{
+				log.warn("Boss Ladder: couldn't move {} aside", f);
+			}
 			return new State();
 		}
 	}
@@ -124,6 +138,36 @@ final class LadderStore
 		{
 			log.warn("Boss Ladder: couldn't save a screenshot", e);
 		}
+	}
+
+	/** Screenshots the log names that are gone or whose bytes no longer match the hash logged with them. */
+	List<String> shotProblems(int attempt, List<RunLog.Entry> entries)
+	{
+		List<String> out = new ArrayList<>();
+		for (RunLog.Entry e : entries)
+		{
+			if (e.shot == null)
+			{
+				continue;
+			}
+			File f = new File(attemptDir(attempt), e.shot);
+			try
+			{
+				if (!f.isFile())
+				{
+					out.add(e.shot + " is missing");
+				}
+				else if (!RunLog.sha256(Files.readAllBytes(f.toPath())).equals(e.shotSha))
+				{
+					out.add(e.shot + " was changed");
+				}
+			}
+			catch (IOException ex)
+			{
+				out.add(e.shot + " can't be read");
+			}
+		}
+		return out;
 	}
 
 	List<RunLog.Entry> readLog(int attempt)

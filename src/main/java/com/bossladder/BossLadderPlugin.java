@@ -130,6 +130,7 @@ public class BossLadderPlugin extends Plugin
 	private boolean saveDue;
 	private boolean dirty;
 	private final Map<String, Integer> lastKillTick = new HashMap<>();
+	private Luck luck;
 	private final List<Shot> shots = new ArrayList<>();
 
 	@Getter
@@ -157,6 +158,7 @@ public class BossLadderPlugin extends Plugin
 	{
 		io = Executors.newSingleThreadExecutor();
 		poster = new DiscordPoster(okHttpClient, gson);
+		luck = Luck.load(gson);
 		overlayManager.add(overlay);
 		panel = new LadderPanel(this);
 		navButton = NavigationButton.builder().tooltip("Boss Ladder").icon(icon()).priority(7).panel(panel).build();
@@ -763,7 +765,30 @@ public class BossLadderPlugin extends Plugin
 
 	private void closeRung(Attempt a)
 	{
-		Attempt.RungResult res = a.closeRung(ladder, a.currentTotal(owned(a), x -> price(a, x)));
+		closeRung(a, true);
+	}
+
+	/** Expected-loot prices: the attempt's frozen price if the item was seen, else today's (without freezing it). */
+	private long evPrice(Attempt a, int id)
+	{
+		if (id == ItemID.COINS)
+		{
+			return 1;
+		}
+		Long f = a.prices.get(id);
+		return f != null ? f : livePrice(id);
+	}
+
+	private void closeRung(Attempt a, boolean counts)
+	{
+		int idx = a.closingRung;
+		Map<Integer, Long> owned = owned(a);
+		long total = a.currentTotal(owned, x -> price(a, x));
+		Attempt.RungResult res = a.closeRung(ladder, total);
+		if (res != null && counts && luck != null && idx >= 0)
+		{
+			res.expected = luck.rung(ladder.rungs().get(idx), a.killsPerBoss, x -> evPrice(a, x));
+		}
 		closeAtTick = -1;
 		a.flaggedExcess = 0;
 		a.overBudgetFlagged = false;
@@ -771,7 +796,18 @@ public class BossLadderPlugin extends Plugin
 		{
 			return;
 		}
-		log(a, "SPLIT", "Boss " + res.number + " " + res.title + ": loot " + Money.gp(res.loot) + ", supplies " + Money.gp(res.supplies));
+		log(a, "SPLIT", "Boss " + res.number + " " + res.title + ": loot " + Money.gp(res.loot) + ", supplies " + Money.gp(res.supplies)
+			+ (res.expected > 0 ? ", expected " + Money.gp(res.expected) + " (luck " + Luck.percent(res.loot, res.expected) + ")" : ""));
+		if (counts && webhookOn())
+		{
+			long[] lk = a.luck();
+			String overall = Luck.percent(lk[0], lk[1]);
+			shot(a, "split", "Attempt #" + a.number + " · Boss " + res.number + " " + res.title + " done",
+				"Loot " + Money.gp(res.loot) + (res.expected > 0 ? " (expected " + Money.gp(res.expected) + ", luck " + Luck.percent(res.loot, res.expected) + ")" : "")
+					+ "\nSupplies " + Money.gp(Math.max(0, res.supplies)) + " · time " + Money.duration(res.killedAt - a.startedAt)
+					+ "\nCurrent total " + Money.gp(total) + " · GP " + Money.gp(a.gp(owned)) + (overall.isEmpty() ? "" : " · run luck " + overall),
+				0x3498DB, true, 0);
+		}
 		if (res.index == ladder.rungs().size() - 1)
 		{
 			end(a, "Finished the ladder!");
@@ -851,6 +887,9 @@ public class BossLadderPlugin extends Plugin
 		}
 		s.loot = a.lootTotal;
 		s.total = total;
+		long[] lk = a.luck();
+		s.luckLoot = lk[0];
+		s.luckExpected = lk[1];
 		s.flags = a.openFlags();
 		state.history.add(0, s);
 		log(a, "END", "Attempt #" + a.number + " over: " + reason + ". " + s.bossesDone + "/" + s.bossCount + " bosses, loot " + Money.gp(a.lootTotal) + ", total " + Money.gp(total));
@@ -961,7 +1000,7 @@ public class BossLadderPlugin extends Plugin
 			}
 			ruleFlag(a, "SKIP", "Skipped boss " + r.number() + " " + r.title(), 0);
 			a.finishRung(r, System.currentTimeMillis());
-			closeRung(a);
+			closeRung(a, false);
 			refresh();
 		});
 	}
@@ -991,13 +1030,31 @@ public class BossLadderPlugin extends Plugin
 		{
 			return;
 		}
-		int n = a.number;
+		int n = a.number, seq = a.logSeq;
+		String lastHash = a.logHash;
 		io.submit(() ->
 		{
 			List<RunLog.Entry> entries = s.readLog(n);
 			int bad = RunLog.verify(entries);
-			String msg = bad < 0 ? "Attempt #" + n + " log checks out: " + entries.size() + " entries, none changed."
-				: "Attempt #" + n + " log was changed at entry " + bad + ".";
+			List<String> shots = s.shotProblems(n, entries);
+			RunLog.Entry last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+			String msg;
+			if (bad >= 0)
+			{
+				msg = "Attempt #" + n + " log was changed at entry " + bad + ".";
+			}
+			else if (last == null ? seq > 0 : last.seq != seq || !last.hash.equals(lastHash))
+			{
+				msg = "Attempt #" + n + " log is missing entries: it ends at " + (last == null ? 0 : last.seq) + " of " + seq + ".";
+			}
+			else if (!shots.isEmpty())
+			{
+				msg = "Attempt #" + n + " log checks out, but " + shots.size() + " screenshot" + (shots.size() == 1 ? "" : "s") + " don't: " + String.join(", ", shots.subList(0, Math.min(3, shots.size()))) + ".";
+			}
+			else
+			{
+				msg = "Attempt #" + n + " log checks out: " + entries.size() + " entries and every screenshot match.";
+			}
 			clientThread.invokeLater(() -> chat(msg));
 		});
 	}
@@ -1200,8 +1257,13 @@ public class BossLadderPlugin extends Plugin
 				}
 				sp.loot = r.loot;
 				sp.supplies = r.supplies;
+				sp.luck = Luck.percent(r.loot, r.expected);
 				v.splits.add(sp);
 			}
+			long[] lk = a.luck();
+			v.luckLoot = lk[0];
+			v.luckExpected = lk[1];
+			v.luck = Luck.percent(lk[0], lk[1]);
 			v.recent.addAll(a.recent);
 		}
 		if (state != null)
@@ -1211,7 +1273,7 @@ public class BossLadderPlugin extends Plugin
 				View.Past p = new View.Past();
 				p.number = s.number;
 				p.line = "#" + s.number + ": " + s.bossesDone + "/" + s.bossCount + " bosses" + (s.lastBoss != null ? " (to " + s.lastBoss + ")" : "")
-					+ ", " + Money.duration(s.endedAt - s.startedAt) + ", loot " + Money.gp(s.loot) + ". " + s.endReason + (s.flags > 0 ? " · " + s.flags + " flags" : "");
+					+ ", " + Money.duration(s.endedAt - s.startedAt) + ", loot " + Money.gp(s.loot) + (s.luckExpected > 0 ? " (luck " + Luck.percent(s.luckLoot, s.luckExpected) + ")" : "") + ". " + s.endReason + (s.flags > 0 ? " · " + s.flags + " flags" : "");
 				v.history.add(p);
 			}
 		}

@@ -54,7 +54,7 @@ class LadderOverlay extends Overlay
 		String bossSub = v.active ? v.title + (v.closing ? " - loot up!" : "") : (v.endReason == null ? "" : v.endReason);
 		box(g, 0, 0, "", boss, LABEL, bossSub, big, small);
 		box(g, W + GAP, 0, "Current total", Money.gp(v.total), YELLOW, "GP " + Money.gp(v.gp) + (v.outside > 0 ? " · outside " + Money.gp(v.outside) : ""), big, small);
-		box(g, 0, H + GAP, v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, "Attempt #" + v.attempt + " · " + v.bossesDone + "/" + v.bossCount, big, small);
+		box(g, 0, H + GAP, v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, (v.luck.isEmpty() ? "Attempt #" + v.attempt : "Luck " + v.luck) + " · " + v.bossesDone + "/" + v.bossCount, big, small);
 		box(g, W + GAP, H + GAP, "Cost of supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed, big, small);
 		return new Dimension(2 * W + GAP, 2 * H + GAP);
 	}

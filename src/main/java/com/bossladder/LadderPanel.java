@@ -92,6 +92,12 @@ class LadderPanel extends PluginPanel
 			body.add(row("GP from bosses", Money.gp(v.gp), v.gp < 0 ? RED : Color.WHITE));
 			body.add(row(v.lootIsLast ? "Last boss loot" : "This boss loot", Money.gp(v.loot), GREEN));
 			body.add(row("Supplies this boss", Money.gp(v.supplies), RED));
+			if (!v.luck.isEmpty())
+			{
+				JPanel l = row("Luck", v.luck, v.luckLoot >= v.luckExpected ? GREEN : RED);
+				l.setToolTipText("Loot " + Money.gp(v.luckLoot) + " vs " + Money.gp(v.luckExpected) + " expected from OSRS Wiki drop rates (bosses with a drop table)");
+				body.add(l);
+			}
 			if (v.outside > 0)
 			{
 				body.add(row("Outside items", Money.gp(v.outside), RED));
@@ -135,7 +141,7 @@ class LadderPanel extends PluginPanel
 				{
 					String delta = s.delta == null ? "" : " <font color='" + (s.ahead ? "#50c85a" : "#e65046") + "'>" + s.delta + "</font>";
 					body.add(text("<html>" + s.number + " " + esc(s.title) + ": " + s.time + delta + "<br><font color='#999999'>loot " + Money.gp(s.loot)
-						+ ", supplies " + Money.gp(s.supplies) + "</font></html>", Color.WHITE));
+						+ ", supplies " + Money.gp(s.supplies) + (s.luck.isEmpty() ? "" : ", luck " + s.luck) + "</font></html>", Color.WHITE));
 				}
 			}
 

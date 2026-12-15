@@ -113,7 +113,7 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "webhook", name = "Post to Discord", description = "Send drops, deaths and rule flags to a Discord channel webhook as they happen",
+	@ConfigItem(keyName = "webhook", name = "Post to Discord", description = "Send drops, boss splits (with luck), deaths and rule flags to a Discord channel webhook as they happen",
 		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers",
 		section = discord, position = 0)
 	default boolean webhook()

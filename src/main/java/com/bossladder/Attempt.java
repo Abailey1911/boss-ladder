@@ -38,6 +38,8 @@ final class Attempt
 		long killedAt;
 		long loot;
 		long supplies;
+		/** Loot the wiki drop tables expect from this rung's kills; 0 when unknown or skipped. */
+		long expected;
 	}
 
 	static final class Flag
@@ -211,6 +213,21 @@ final class Attempt
 			}
 		}
 		return false;
+	}
+
+	/** {loot, expected} summed over finished rungs that have an expected value: the luck meter. */
+	long[] luck()
+	{
+		long loot = 0, exp = 0;
+		for (RungResult r : results)
+		{
+			if (r.expected > 0)
+			{
+				loot += r.loot;
+				exp += r.expected;
+			}
+		}
+		return new long[]{loot, exp};
 	}
 
 	Flag flag(String kind, String text, long amount, long now)

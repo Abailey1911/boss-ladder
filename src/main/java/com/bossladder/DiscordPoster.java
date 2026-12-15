@@ -38,15 +38,26 @@ final class DiscordPoster
 			&& u.encodedPath().startsWith("/api/webhooks/");
 	}
 
-	void post(String url, String title, String text, int color, byte[] png)
+	/** Discord rejects embeds over these lengths, so cut to fit rather than lose the post. */
+	static String cut(String s, int max)
+	{
+		if (s == null)
+		{
+			return "";
+		}
+		return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+	}
+
+	/** The webhook request, or null for a URL that isn't a Discord webhook. */
+	static Request request(Gson gson, String url, String title, String text, int color, byte[] png)
 	{
 		if (!validUrl(url))
 		{
-			return;
+			return null;
 		}
 		JsonObject embed = new JsonObject();
-		embed.addProperty("title", title);
-		embed.addProperty("description", text);
+		embed.addProperty("title", cut(title, 256));
+		embed.addProperty("description", cut(text, 4096));
 		embed.addProperty("color", color);
 		if (png != null)
 		{
@@ -66,7 +77,16 @@ final class DiscordPoster
 		{
 			body.addFormDataPart("file", "shot.png", RequestBody.create(PNG, png));
 		}
-		Request req = new Request.Builder().url(url.trim()).post(body.build()).build();
+		return new Request.Builder().url(url.trim()).post(body.build()).build();
+	}
+
+	void post(String url, String title, String text, int color, byte[] png)
+	{
+		Request req = request(gson, url, title, text, color, png);
+		if (req == null)
+		{
+			return;
+		}
 		http.newCall(req).enqueue(new Callback()
 		{
 			@Override
@@ -80,7 +100,7 @@ final class DiscordPoster
 			{
 				if (!response.isSuccessful())
 				{
-					log.debug("Boss Ladder: Discord said {}", response.code());
+					log.warn("Boss Ladder: Discord webhook answered {} (check the webhook URL in the plugin settings)", response.code());
 				}
 				response.close();
 			}
