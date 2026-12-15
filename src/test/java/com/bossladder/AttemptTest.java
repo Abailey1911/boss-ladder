@@ -1,0 +1,112 @@
+package com.bossladder;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.runelite.api.gameval.ItemID;
+import org.junit.Test;
+
+public class AttemptTest
+{
+	private static final int SHARK = 385, WHIP = 4151;
+	private static final Attempt.Prices P = id -> id == ItemID.COINS ? 1 : id == SHARK ? 1_000 : id == WHIP ? 1_500_000 : 0;
+	private static final Attempt.Names N = id -> "item" + id;
+
+	private static Map<Integer, Long> m(Object... kv)
+	{
+		Map<Integer, Long> out = new HashMap<>();
+		for (int i = 0; i < kv.length; i += 2)
+		{
+			out.put((Integer) kv[i], ((Number) kv[i + 1]).longValue());
+		}
+		return out;
+	}
+
+	private static Attempt start(Map<Integer, Long> bank)
+	{
+		Attempt a = new Attempt();
+		a.bank = new HashMap<>(bank);
+		a.stash = new HashMap<>(bank);
+		a.rungStartTotal = a.currentTotal(bank, P);
+		return a;
+	}
+
+	@Test
+	public void startingBankIsNotCounted()
+	{
+		Attempt a = start(m(ItemID.COINS, 50_000_000, SHARK, 500));
+		assertEquals(0, a.currentTotal(m(ItemID.COINS, 50_000_000, SHARK, 500), P));
+		assertEquals(0, a.gp(m(ItemID.COINS, 50_000_000, SHARK, 500)));
+	}
+
+	@Test
+	public void lootSoldThenSuppliesBoughtAndEaten()
+	{
+		Attempt a = start(m());
+		// boss drops 200k of loot, sold for coins
+		a.rungLoot = 200_000;
+		Map<Integer, Long> owned = m(ItemID.COINS, 200_000);
+		assertEquals(200_000, a.currentTotal(owned, P));
+		assertEquals(0, a.supplies(200_000));
+		// buy 5 sharks: total barely moves
+		owned = m(ItemID.COINS, 195_000, SHARK, 5);
+		assertEquals(200_000, a.currentTotal(owned, P));
+		// eat 2: 2k of supplies
+		owned = m(ItemID.COINS, 195_000, SHARK, 3);
+		long total = a.currentTotal(owned, P);
+		assertEquals(198_000, total);
+		assertEquals(2_000, a.supplies(total));
+		assertEquals(195_000, a.gp(owned));
+	}
+
+	@Test
+	public void takingFromTheStartingBankCountsAgainstBossGp()
+	{
+		Attempt a = start(m(SHARK, 100, WHIP, 1));
+		// deposit 10 sharks bought on the run, then take 10 back out: run sharks go first, no charge
+		List<String> used = a.useStash(m(SHARK, 110, WHIP, 1), P, N);
+		assertTrue(used.isEmpty());
+		used = a.useStash(m(SHARK, 100, WHIP, 1), P, N);
+		assertTrue(used.isEmpty());
+		// take the whip out of the starting bank: charged at its price
+		used = a.useStash(m(SHARK, 100), P, N);
+		assertEquals(1, used.size());
+		assertEquals(1_500_000, a.outside);
+		Map<Integer, Long> owned = m(SHARK, 100, WHIP, 1, ItemID.COINS, 300_000);
+		// holding the whip doesn't add to the total, and boss GP is down by its price
+		assertEquals(300_000, a.currentTotal(owned, P));
+		assertEquals(300_000 - 1_500_000, a.gp(owned));
+		// eat 20 starting-bank sharks: charged once, then eaten = 20k of supplies
+		a.useStash(m(SHARK, 80), P, N);
+		assertEquals(1_520_000, a.outside);
+		owned = m(SHARK, 80, WHIP, 1, ItemID.COINS, 300_000);
+		assertEquals(300_000 - 20_000, a.currentTotal(owned, P));
+	}
+
+	@Test
+	public void rungClosesAfterLootIsPickedUp()
+	{
+		Ladder l = Ladder.of(Ladder.pick(false, false, false, false, false));
+		Attempt a = start(m());
+		a.killsPerBoss = 1;
+		Ladder.Rung first = l.rungs().get(0);
+		a.kills.put(first.bosses.get(0).name, 1);
+		assertTrue(a.rungDone(first));
+		a.rungLoot = 50_000;
+		a.finishRung(first, 1000);
+		assertEquals(1, a.rung);
+		// loot still on the floor: supplies would look high, so the rung stays open until it's picked up
+		a.closingLoot += 10_000;
+		Attempt.RungResult r = a.closeRung(l, 58_000);
+		assertEquals(60_000, r.loot);
+		assertEquals(2_000, r.supplies);
+		assertEquals(58_000, a.rungStartTotal);
+		assertEquals(-1, a.closingRung);
+		// a raid chest opened minutes later still counts for that boss, not as an unexplained gain
+		assertTrue(a.lateLoot(0, 5_000, 1000 + 60_000));
+		assertEquals(65_000, a.results.get(0).loot);
+		assertEquals(63_000, a.rungStartTotal);
+	}
+}

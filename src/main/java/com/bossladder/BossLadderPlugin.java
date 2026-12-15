@@ -1,0 +1,1281 @@
+package com.bossladder;
+
+import com.google.gson.Gson;
+import com.google.inject.Provides;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.GrandExchangeOffer;
+import net.runelite.api.GrandExchangeOfferState;
+import net.runelite.api.Item;
+import net.runelite.api.ItemContainer;
+import net.runelite.api.NPC;
+import net.runelite.api.Player;
+import net.runelite.api.WorldType;
+import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.ActorDeath;
+import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
+import net.runelite.api.events.GrandExchangeOfferChanged;
+import net.runelite.api.events.InteractingChanged;
+import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.NpcLootReceived;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.ItemStack;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.loottracker.LootReceived;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.DrawManager;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageUtil;
+import net.runelite.client.util.LinkBrowser;
+import net.runelite.client.util.Text;
+import net.runelite.http.api.loottracker.LootRecordType;
+import okhttp3.OkHttpClient;
+
+@Slf4j
+@PluginDescriptor(
+	name = "Boss Ladder",
+	description = "From-scratch bossing ladder: every boss in combat-level order, geared only by what they drop. Tracks attempts, loot, buys and supplies, with screenshot proof",
+	tags = {"boss", "ladder", "scratch", "challenge", "loot", "pvm", "attempt"}
+)
+public class BossLadderPlugin extends Plugin
+{
+	/** Ticks after a boss's last kill to pick up the loot before its supplies are totted up (~30s). */
+	private static final int GRACE_TICKS = 50;
+	/** Ticks a kill-count message and a loot event for the same kill can be apart. */
+	private static final int SAME_KILL_TICKS = 15;
+	/** Fight Caves, Inferno, Gauntlet, Corrupted Gauntlet, Fortis Colosseum: deaths there lose nothing. */
+	private static final Set<Integer> SAFE_DEATH_REGIONS = new HashSet<>(Arrays.asList(9551, 9043, 7512, 7768, 7216));
+	private static final Pattern CLUE = Pattern.compile("(?:clue scroll|scroll box) \\((beginner|easy|medium|hard|elite|master)\\)", Pattern.CASE_INSENSITIVE);
+	private static final Color GOLD = new Color(0xE0B84A);
+
+	@Inject
+	private Client client;
+	@Inject
+	private ClientThread clientThread;
+	@Inject
+	private BossLadderConfig config;
+	@Inject
+	private ItemManager itemManager;
+	@Inject
+	private OverlayManager overlayManager;
+	@Inject
+	private ClientToolbar clientToolbar;
+	@Inject
+	private DrawManager drawManager;
+	@Inject
+	private ChatMessageManager chatMessageManager;
+	@Inject
+	private Gson gson;
+	@Inject
+	private OkHttpClient okHttpClient;
+	@Inject
+	private LadderOverlay overlay;
+
+	private LadderPanel panel;
+	private NavigationButton navButton;
+	private ExecutorService io;
+	private DiscordPoster poster;
+
+	private LadderStore store;
+	private LadderStore.State state;
+	private long account = -1;
+	private Ladder ladder;
+
+	private Map<Integer, Long> inv = new HashMap<>();
+	private Map<Integer, Long> worn = new HashMap<>();
+	private int tick;
+	private int closeAtTick = -1;
+	private int lastPkTick = -1000;
+	private int lastSaveTick;
+	private boolean saveDue;
+	private boolean dirty;
+	private final Map<String, Integer> lastKillTick = new HashMap<>();
+	private final List<Shot> shots = new ArrayList<>();
+
+	@Getter
+	private volatile View view = new View();
+
+	private static final class Shot
+	{
+		int due;
+		int attempt;
+		String kind;
+		String title;
+		String text;
+		int color;
+		boolean post;
+	}
+
+	@Provides
+	BossLadderConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(BossLadderConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
+		io = Executors.newSingleThreadExecutor();
+		poster = new DiscordPoster(okHttpClient, gson);
+		overlayManager.add(overlay);
+		panel = new LadderPanel(this);
+		navButton = NavigationButton.builder().tooltip("Boss Ladder").icon(icon()).priority(7).panel(panel).build();
+		clientToolbar.addNavigation(navButton);
+		clientThread.invokeLater(() ->
+		{
+			if (client.getGameState() == GameState.LOGGED_IN)
+			{
+				readContainers();
+				loadAccount();
+			}
+			refresh();
+		});
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		saveNow();
+		overlayManager.remove(overlay);
+		clientToolbar.removeNavigation(navButton);
+		io.shutdown();
+		state = null;
+		store = null;
+		account = -1;
+		ladder = null;
+		shots.clear();
+		view = new View();
+	}
+
+	// ---------------------------------------------------------------- loading and saving
+
+	private void loadAccount()
+	{
+		long h = client.getAccountHash();
+		if (h == -1 || h == account)
+		{
+			return;
+		}
+		saveNow();
+		account = h;
+		state = null;
+		ladder = null;
+		LadderStore s = new LadderStore(gson, h);
+		store = s;
+		io.submit(() ->
+		{
+			LadderStore.State loaded = s.load();
+			clientThread.invokeLater(() ->
+			{
+				if (store != s)
+				{
+					return;
+				}
+				state = loaded;
+				Attempt a = state.current;
+				ladder = a != null ? Ladder.of(a.ladder) : null;
+				if (a != null && a.active())
+				{
+					reconcileGe();
+					if (a.closingRung >= 0)
+					{
+						closeAtTick = tick + GRACE_TICKS;
+					}
+				}
+				dirty = true;
+				refresh();
+			});
+		});
+	}
+
+	private void requestSave()
+	{
+		saveDue = true;
+	}
+
+	private void saveNow()
+	{
+		if (state == null || store == null || io == null)
+		{
+			return;
+		}
+		String json = gson.toJson(state);
+		LadderStore s = store;
+		io.submit(() -> s.save(json));
+		saveDue = false;
+		lastSaveTick = tick;
+	}
+
+	private Attempt active()
+	{
+		Attempt a = state == null ? null : state.current;
+		return a != null && a.active() && ladder != null ? a : null;
+	}
+
+	// ---------------------------------------------------------------- prices and what's owned
+
+	private long price(Attempt a, int id)
+	{
+		if (id == ItemID.COINS)
+		{
+			return 1;
+		}
+		Long f = a.prices.get(id);
+		if (f != null)
+		{
+			return f;
+		}
+		long p = livePrice(id);
+		if (p > 0)
+		{
+			a.prices.put(id, p);
+		}
+		return p;
+	}
+
+	private long livePrice(int id)
+	{
+		if (config.valueShards() && (id == ItemID.PRIF_CRYSTAL_SHARD || id == ItemID.PRIF_CRYSTAL_SHARD_CRUSHED))
+		{
+			// One dust turns one dose into a divine dose; a shard crushes into ten dust.
+			long perDose = Math.max(0, itemManager.getItemPrice(ItemID._4DOSEDIVINECOMBAT) - itemManager.getItemPrice(ItemID._4DOSE2COMBAT)) / 4;
+			return id == ItemID.PRIF_CRYSTAL_SHARD ? perDose * 10 : perDose;
+		}
+		return itemManager.getItemPrice(id);
+	}
+
+	private String name(int id)
+	{
+		return itemManager.getItemComposition(id).getName();
+	}
+
+	private Map<Integer, Long> canon(ItemContainer c)
+	{
+		Map<Integer, Long> m = new HashMap<>();
+		if (c == null)
+		{
+			return m;
+		}
+		for (Item it : c.getItems())
+		{
+			if (it.getId() <= 0 || it.getQuantity() <= 0)
+			{
+				continue;
+			}
+			Money.add(m, itemManager.canonicalize(it.getId()), it.getQuantity());
+		}
+		return m;
+	}
+
+	private void readContainers()
+	{
+		inv = canon(client.getItemContainer(InventoryID.INV));
+		worn = canon(client.getItemContainer(InventoryID.WORN));
+	}
+
+	/** Coins and items sitting in GE offers, not yet collected. */
+	private Map<Integer, Long> geItems()
+	{
+		Map<Integer, Long> m = new HashMap<>();
+		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+		if (offers == null)
+		{
+			return m;
+		}
+		for (GrandExchangeOffer o : offers)
+		{
+			if (o == null || o.getState() == GrandExchangeOfferState.EMPTY)
+			{
+				continue;
+			}
+			int item = itemManager.canonicalize(o.getItemId());
+			if (isBuy(o.getState()))
+			{
+				Money.add(m, ItemID.COINS, Math.max(0, o.getPrice() * o.getTotalQuantity() - o.getSpent()));
+				Money.add(m, item, o.getQuantitySold());
+			}
+			else
+			{
+				Money.add(m, item, o.getTotalQuantity() - o.getQuantitySold());
+				Money.add(m, ItemID.COINS, o.getSpent());
+			}
+		}
+		return m;
+	}
+
+	private static boolean isBuy(GrandExchangeOfferState s)
+	{
+		return s == GrandExchangeOfferState.BUYING || s == GrandExchangeOfferState.BOUGHT || s == GrandExchangeOfferState.CANCELLED_BUY;
+	}
+
+	private boolean geBusy()
+	{
+		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+		if (offers != null)
+		{
+			for (GrandExchangeOffer o : offers)
+			{
+				if (o != null && o.getState() != GrandExchangeOfferState.EMPTY)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private Map<Integer, Long> owned(Attempt a)
+	{
+		return Money.sum(inv, worn, a.bank, a.lootingBag, geItems());
+	}
+
+	private boolean bankOpen()
+	{
+		Widget w = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+		return w != null && !w.isHidden();
+	}
+
+	// ---------------------------------------------------------------- events
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged e)
+	{
+		if (e.getGameState() == GameState.LOGGED_IN)
+		{
+			loadAccount();
+		}
+		else if (e.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			saveNow();
+		}
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged e)
+	{
+		int id = e.getContainerId();
+		if (id == InventoryID.INV)
+		{
+			Map<Integer, Long> now = canon(e.getItemContainer());
+			Attempt a = active();
+			if (a != null)
+			{
+				shopCheck(a, inv, now);
+			}
+			inv = now;
+		}
+		else if (id == InventoryID.WORN)
+		{
+			worn = canon(e.getItemContainer());
+		}
+		else if (id == InventoryID.BANK || id == InventoryID.LOOTING_BAG)
+		{
+			Attempt a = active();
+			if (a == null)
+			{
+				return;
+			}
+			Map<Integer, Long> now = canon(e.getItemContainer());
+			if (id == InventoryID.LOOTING_BAG)
+			{
+				a.lootingBag = now;
+			}
+			else
+			{
+				a.bank = now;
+				List<String> used = a.useStash(now, x -> price(a, x), this::name);
+				if (!used.isEmpty())
+				{
+					log(a, "OUTSIDE", "Took from the starting bank (counted against boss GP): " + String.join(", ", used));
+				}
+				if (a.closingRung >= 0)
+				{
+					closeRung(a);
+				}
+			}
+			requestSave();
+		}
+		else
+		{
+			return;
+		}
+		dirty = true;
+	}
+
+	/** Coins went down and items came in, with the bank shut: a shop (or chest) purchase. */
+	private void shopCheck(Attempt a, Map<Integer, Long> before, Map<Integer, Long> after)
+	{
+		long coins = after.getOrDefault(ItemID.COINS, 0L) - before.getOrDefault(ItemID.COINS, 0L);
+		if (coins >= 0 || bankOpen())
+		{
+			return;
+		}
+		List<String> got = new ArrayList<>();
+		for (Map.Entry<Integer, Long> e : after.entrySet())
+		{
+			long d = e.getValue() - before.getOrDefault(e.getKey(), 0L);
+			if (d > 0 && e.getKey() != ItemID.COINS)
+			{
+				got.add(d + " x " + name(e.getKey()));
+			}
+		}
+		if (got.isEmpty())
+		{
+			return;
+		}
+		String text = "Bought " + String.join(", ", got) + " for " + Money.gp(-coins) + " (shop)";
+		log(a, "BUY", text);
+		if (config.shotPurchases() || config.postPurchases())
+		{
+			shot(a, "buy", "Attempt #" + a.number + " · purchase", text, 0x5B8DEF, config.postPurchases(), config.shotPurchases() ? 1 : 0);
+		}
+	}
+
+	@Subscribe
+	public void onGrandExchangeOfferChanged(GrandExchangeOfferChanged e)
+	{
+		if (active() != null)
+		{
+			reconcileGe();
+			dirty = true;
+		}
+	}
+
+	/** Logs GE fills since the last look, including ones that happened while logged out. */
+	private void reconcileGe()
+	{
+		Attempt a = active();
+		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+		if (a == null || offers == null)
+		{
+			return;
+		}
+		for (int slot = 0; slot < offers.length; slot++)
+		{
+			GrandExchangeOffer o = offers[slot];
+			if (o == null || o.getState() == GrandExchangeOfferState.EMPTY)
+			{
+				a.ge.remove(slot);
+				continue;
+			}
+			long[] base = a.ge.get(slot);
+			if (base == null || base[0] != o.getItemId())
+			{
+				base = new long[]{o.getItemId(), 0, 0};
+			}
+			long dq = o.getQuantitySold() - base[1], dg = o.getSpent() - base[2];
+			if (dq > 0)
+			{
+				boolean buy = isBuy(o.getState());
+				String text = (buy ? "Bought " : "Sold ") + dq + " x " + name(o.getItemId()) + " for " + Money.gp(dg) + " (GE)";
+				// Trading at a price other than the frozen one isn't loot or supplies: keep the boss totals level.
+				long frozen = price(a, itemManager.canonicalize(o.getItemId())) * dq, adj = buy ? frozen - dg : dg - frozen;
+				if (a.closingRung >= 0)
+				{
+					a.closingStartTotal += adj;
+				}
+				else
+				{
+					a.rungStartTotal += adj;
+				}
+				log(a, buy ? "BUY" : "SELL", text);
+				boolean done = o.getState() == GrandExchangeOfferState.BOUGHT || o.getState() == GrandExchangeOfferState.SOLD;
+				if (done && (config.shotPurchases() || config.postPurchases()))
+				{
+					shot(a, buy ? "buy" : "sell", "Attempt #" + a.number + " · GE", text, 0x5B8DEF, config.postPurchases(), config.shotPurchases() ? 1 : 0);
+				}
+			}
+			a.ge.put(slot, new long[]{o.getItemId(), o.getQuantitySold(), o.getSpent()});
+		}
+		requestSave();
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage e)
+	{
+		if (e.getType() != ChatMessageType.GAMEMESSAGE && e.getType() != ChatMessageType.SPAM)
+		{
+			return;
+		}
+		String boss = Money.killCountBoss(Text.removeTags(e.getMessage()));
+		if (boss != null)
+		{
+			onKill(boss);
+		}
+	}
+
+	@Subscribe
+	public void onNpcLootReceived(NpcLootReceived e)
+	{
+		NPC npc = e.getNpc();
+		onLoot(npc == null ? null : npc.getName(), e.getItems());
+	}
+
+	@Subscribe
+	public void onLootReceived(LootReceived e)
+	{
+		// NPC kills already came through NpcLootReceived; this catches chests, raids and clue caskets.
+		if (e.getType() == LootRecordType.NPC || e.getType() == LootRecordType.PLAYER)
+		{
+			return;
+		}
+		Matcher m = CLUE.matcher(e.getName() == null ? "" : e.getName());
+		if (m.find())
+		{
+			onClue(m.group(1).toLowerCase(Locale.ROOT), e.getItems());
+			return;
+		}
+		onLoot(e.getName(), e.getItems());
+	}
+
+	@Subscribe
+	public void onInteractingChanged(InteractingChanged e)
+	{
+		Player me = client.getLocalPlayer();
+		if (me != null && e.getSource() instanceof Player && e.getSource() != me && e.getTarget() == me)
+		{
+			lastPkTick = tick;
+		}
+	}
+
+	@Subscribe
+	public void onActorDeath(ActorDeath e)
+	{
+		if (e.getActor() == client.getLocalPlayer())
+		{
+			onDeath();
+		}
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick e)
+	{
+		tick++;
+		Attempt a = active();
+		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick)
+		{
+			closeRung(a);
+		}
+		for (Shot s : new ArrayList<>(shots))
+		{
+			if (tick >= s.due)
+			{
+				shots.remove(s);
+				capture(s);
+			}
+		}
+		if (dirty || tick % 5 == 0)
+		{
+			refresh();
+		}
+		if (saveDue && tick - lastSaveTick >= 10)
+		{
+			saveNow();
+		}
+	}
+
+	// ---------------------------------------------------------------- the ladder
+
+	private void onKill(String name)
+	{
+		Attempt a = active();
+		Ladder.Boss b = a == null ? null : ladder.bossOf(name);
+		if (b == null)
+		{
+			return;
+		}
+		Integer last = lastKillTick.get(b.name);
+		if (last != null && tick - last < SAME_KILL_TICKS)
+		{
+			return;
+		}
+		lastKillTick.put(b.name, tick);
+		Ladder.Rung r = ladder.rungOf(name);
+		long now = System.currentTimeMillis();
+		if (r.index == a.rung)
+		{
+			if (a.closingRung >= 0)
+			{
+				closeRung(a);
+			}
+			int k = a.kills.getOrDefault(b.name, 0) + 1;
+			a.kills.put(b.name, k);
+			log(a, "KILL", "Killed " + b.name + " (" + k + "/" + a.killsPerBoss + ")");
+			if (a.rungDone(r))
+			{
+				a.finishRung(r, now);
+				closeAtTick = tick + GRACE_TICKS;
+				boolean last2 = r.index == ladder.rungs().size() - 1;
+				String next = last2 ? "That's the whole ladder!" : "Next: " + ladder.rungs().get(r.index + 1).number() + " " + ladder.rungs().get(r.index + 1).title();
+				log(a, "BOSS", "Boss " + r.number() + " " + r.title() + " done in " + Money.duration(now - a.startedAt) + ". " + next);
+				chat("Boss " + r.number() + " " + r.title() + " done. " + next);
+			}
+		}
+		else if (r.index > a.rung)
+		{
+			Ladder.Rung cur = ladder.rungs().get(a.rung);
+			ruleFlag(a, "ORDER", "Killed " + b.name + " (" + r.number() + ") out of order: the next boss is " + cur.number() + " " + cur.title(), 0);
+		}
+		else
+		{
+			ruleFlag(a, "EXTRA", "Extra kill of " + b.name + ", which is already done (one kill per boss)", 0);
+		}
+		dirty = true;
+		requestSave();
+	}
+
+	private void onLoot(String name, Collection<ItemStack> items)
+	{
+		Attempt a = active();
+		if (a == null || name == null || ladder.rungOf(name) == null)
+		{
+			return;
+		}
+		Ladder.Rung r = ladder.rungOf(name);
+		Ladder.Boss b = ladder.bossOf(name);
+		if (r.index == a.rung && !lastKillTick.containsKey(b.name))
+		{
+			onKill(name);   // no kill-count message for this boss
+		}
+		else if (r.index == a.rung && tick - lastKillTick.get(b.name) >= SAME_KILL_TICKS)
+		{
+			onKill(name);
+		}
+		long value = 0;
+		List<String> lines = new ArrayList<>();
+		for (ItemStack s : items)
+		{
+			int id = itemManager.canonicalize(s.getId());
+			long v = price(a, id) * s.getQuantity();
+			value += v;
+			lines.add((s.getQuantity() > 1 ? s.getQuantity() + " x " : "") + name(id) + (v > 0 ? " (" + Money.gp(v) + ")" : ""));
+			Matcher m = CLUE.matcher(name(id));
+			if (m.find())
+			{
+				a.clues.merge(m.group(1).toLowerCase(Locale.ROOT), 1, Integer::sum);
+			}
+		}
+		long now = System.currentTimeMillis();
+		String what = b.name + ": " + Money.gp(value) + (lines.isEmpty() ? "" : " - " + String.join(", ", lines));
+		if (r.index == a.closingRung)
+		{
+			a.closingLoot += value;
+			a.lootTotal += value;
+		}
+		else if (r.index == a.rung)
+		{
+			a.rungLoot += value;
+			a.lootTotal += value;
+		}
+		else if (r.index < a.rung && a.lateLoot(r.index, value, now))
+		{
+			what += " (late chest)";
+		}
+		else
+		{
+			ruleFlag(a, "LOOT", "Loot from " + b.name + ", which isn't the boss being fought: not counted. " + what, value);
+			return;
+		}
+		log(a, "DROP", what);
+		long total = a.currentTotal(owned(a), x -> price(a, x)) + value;
+		if (config.shotDrops() || webhookOn())
+		{
+			shot(a, "drop", "Attempt #" + a.number + " · Boss " + r.number() + " " + r.title(),
+				"Loot **" + Money.gp(value) + "** · Total " + Money.gp(total) + "\n" + String.join("\n", lines), 0x3FAE5A, true, 2);
+		}
+		dirty = true;
+		requestSave();
+	}
+
+	/** A clue casket opened: counts as loot if a ladder boss dropped that clue this attempt. */
+	private void onClue(String tier, Collection<ItemStack> items)
+	{
+		Attempt a = active();
+		if (a == null)
+		{
+			return;
+		}
+		long value = 0;
+		for (ItemStack s : items)
+		{
+			value += price(a, itemManager.canonicalize(s.getId())) * s.getQuantity();
+		}
+		int have = a.clues.getOrDefault(tier, 0);
+		if (have <= 0)
+		{
+			ruleFlag(a, "CLUE", "Opened a " + tier + " clue that no ladder boss dropped this attempt (" + Money.gp(value) + ")", value);
+			return;
+		}
+		a.clues.put(tier, have - 1);
+		if (a.closingRung >= 0)
+		{
+			a.closingLoot += value;
+		}
+		else
+		{
+			a.rungLoot += value;
+		}
+		a.lootTotal += value;
+		log(a, "CLUE", "Clue (" + tier + ") from a boss drop: " + Money.gp(value));
+		dirty = true;
+		requestSave();
+	}
+
+	private void closeRung(Attempt a)
+	{
+		Attempt.RungResult res = a.closeRung(ladder, a.currentTotal(owned(a), x -> price(a, x)));
+		closeAtTick = -1;
+		a.flaggedExcess = 0;
+		a.overBudgetFlagged = false;
+		if (res == null)
+		{
+			return;
+		}
+		log(a, "SPLIT", "Boss " + res.number + " " + res.title + ": loot " + Money.gp(res.loot) + ", supplies " + Money.gp(res.supplies));
+		if (res.index == ladder.rungs().size() - 1)
+		{
+			end(a, "Finished the ladder!");
+		}
+		dirty = true;
+		requestSave();
+	}
+
+	private void onDeath()
+	{
+		Attempt a = active();
+		Player me = client.getLocalPlayer();
+		if (a == null || me == null)
+		{
+			return;
+		}
+		boolean pvpArea = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) > 0 || WorldType.isPvpWorld(client.getWorldType());
+		boolean pk = pvpArea && tick - lastPkTick <= 16;
+		int region = -1;
+		LocalPoint lp = me.getLocalLocation();
+		if (lp != null)
+		{
+			region = WorldPoint.fromLocalInstance(client, lp).getRegionID();
+		}
+		boolean safe = SAFE_DEATH_REGIONS.contains(region);
+		boolean ends = pk ? config.pkDeathEnds() : safe ? config.safeDeathsEnd() : config.pvmDeathEnds();
+		Ladder.Rung r = a.rung < ladder.rungs().size() ? ladder.rungs().get(a.rung) : null;
+		String where = r == null ? "" : " on boss " + r.number() + " " + r.title();
+		String text = (pk ? "Died to a player" : safe ? "Died (safe death)" : "Died") + where + (ends ? ": attempt over" : ": attempt goes on");
+		log(a, "DEATH", text);
+		if (config.shotDeaths() || webhookOn())
+		{
+			shot(a, "death", "Attempt #" + a.number + " · " + (ends ? "attempt over" : "death"), text, 0xC0392B, true, 0);
+		}
+		if (ends)
+		{
+			end(a, (pk ? "PK death" : "Died") + where);
+		}
+		requestSave();
+	}
+
+	private void ruleFlag(Attempt a, String kind, String text, long amount)
+	{
+		a.flag(kind, text, amount, System.currentTimeMillis());
+		log(a, "FLAG", text);
+		chat("Flagged: " + text);
+		if (config.shotFlags() || webhookOn())
+		{
+			shot(a, "flag", "Attempt #" + a.number + " · flagged", text, 0xE67E22, true, 1);
+		}
+	}
+
+	private void end(Attempt a, String reason)
+	{
+		if (!a.active())
+		{
+			return;
+		}
+		if (a.closingRung >= 0)
+		{
+			a.closeRung(ladder, a.currentTotal(owned(a), x -> price(a, x)));
+		}
+		a.endedAt = System.currentTimeMillis();
+		a.endReason = reason;
+		long total = a.currentTotal(owned(a), x -> price(a, x));
+		LadderStore.Summary s = new LadderStore.Summary();
+		s.number = a.number;
+		s.startedAt = a.startedAt;
+		s.endedAt = a.endedAt;
+		s.endReason = reason;
+		s.bossCount = ladder.bossCount();
+		for (Attempt.RungResult r : a.results)
+		{
+			s.bossesDone += ladder.rungs().get(r.index).bosses.size();
+			s.splits.add(r.killedAt - a.startedAt);
+			s.lastBoss = r.number + " " + r.title;
+		}
+		s.loot = a.lootTotal;
+		s.total = total;
+		s.flags = a.openFlags();
+		state.history.add(0, s);
+		log(a, "END", "Attempt #" + a.number + " over: " + reason + ". " + s.bossesDone + "/" + s.bossCount + " bosses, loot " + Money.gp(a.lootTotal) + ", total " + Money.gp(total));
+		if (webhookOn())
+		{
+			shot(a, "end", "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total), 0x7F8C8D, true, 0);
+		}
+		chat("Attempt #" + a.number + " over: " + reason);
+		saveNow();
+		dirty = true;
+	}
+
+	// ---------------------------------------------------------------- panel actions (Swing thread)
+
+	void startAttempt()
+	{
+		clientThread.invokeLater(() ->
+		{
+			if (state == null)
+			{
+				chat("Log in first.");
+				return;
+			}
+			if (active() != null)
+			{
+				chat("End the current attempt first.");
+				return;
+			}
+			if (!bankOpen())
+			{
+				chat("Open your bank, then press Start: the plugin needs to see what you start with.");
+				return;
+			}
+			readContainers();
+			Attempt a = new Attempt();
+			a.number = state.nextAttempt++;
+			a.startedAt = System.currentTimeMillis();
+			a.ladder = Ladder.pick(config.wilderness(), config.raids(), config.groupBosses(), config.skillingBosses(), config.slayerBosses());
+			a.killsPerBoss = config.killsPerBoss();
+			a.bank = canon(client.getItemContainer(InventoryID.BANK));
+			a.stash = new HashMap<>(a.bank);
+			a.lootingBag = new HashMap<>();
+			state.current = a;
+			ladder = Ladder.of(a.ladder);
+			lastKillTick.clear();
+			closeAtTick = -1;
+			// Anything carried, worn or in GE offers at the start wasn't earned on the ladder.
+			Map<Integer, Long> carried = Money.sum(inv, worn, geItems());
+			long carriedValue = Attempt.value(carried, x -> price(a, x));
+			a.outside = carriedValue;
+			GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+			if (offers != null)
+			{
+				for (int i = 0; i < offers.length; i++)
+				{
+					GrandExchangeOffer o = offers[i];
+					if (o != null && o.getState() != GrandExchangeOfferState.EMPTY)
+					{
+						a.ge.put(i, new long[]{o.getItemId(), o.getQuantitySold(), o.getSpent()});
+					}
+				}
+			}
+			a.rungStartTotal = a.currentTotal(owned(a), x -> price(a, x));
+			a.rungStartedAt = a.startedAt;
+			String rules = a.killsPerBoss + " kill(s) per boss; " + ladder.bossCount() + " bosses; wilderness " + onOff(config.wilderness())
+				+ ", raids " + onOff(config.raids()) + ", slayer-task bosses " + onOff(config.slayerBosses()) + ", group bosses " + onOff(config.groupBosses())
+				+ "; PvM death ends " + onOff(config.pvmDeathEnds()) + ", PK death ends " + onOff(config.pkDeathEnds()) + ", safe deaths end " + onOff(config.safeDeathsEnd());
+			log(a, "START", "Attempt #" + a.number + " started. Rules: " + rules + ". Starting bank: " + a.stash.size() + " items, not counted.");
+			if (carriedValue > 0 || !carried.isEmpty())
+			{
+				ruleFlag(a, "START", "Started carrying or wearing items (or with GE offers): " + Money.gp(carriedValue) + " counted against boss GP", carriedValue);
+			}
+			Ladder.Rung first = ladder.rungs().get(0);
+			shot(a, "start", "Attempt #" + a.number + " started", "First boss: " + first.number() + " " + first.title() + "\n" + rules, 0xE0B84A, true, 0);
+			chat("Attempt #" + a.number + " started. First boss: " + first.number() + " " + first.title() + ".");
+			saveNow();
+			dirty = true;
+			refresh();
+		});
+	}
+
+	void endAttempt()
+	{
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = active();
+			if (a != null)
+			{
+				end(a, "Ended by player");
+				refresh();
+			}
+		});
+	}
+
+	void skipBoss()
+	{
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = active();
+			if (a == null || a.rung >= ladder.rungs().size())
+			{
+				return;
+			}
+			Ladder.Rung r = ladder.rungs().get(a.rung);
+			if (a.closingRung >= 0)
+			{
+				closeRung(a);
+			}
+			ruleFlag(a, "SKIP", "Skipped boss " + r.number() + " " + r.title(), 0);
+			a.finishRung(r, System.currentTimeMillis());
+			closeRung(a);
+			refresh();
+		});
+	}
+
+	void approveFlag(int index)
+	{
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = state == null ? null : state.current;
+			if (a == null || index < 0 || index >= a.flags.size() || a.flags.get(index).approved)
+			{
+				return;
+			}
+			a.flags.get(index).approved = true;
+			log(a, "APPROVE", "Approved: " + a.flags.get(index).text);
+			saveNow();
+			dirty = true;
+			refresh();
+		});
+	}
+
+	void verifyLog()
+	{
+		Attempt a = state == null ? null : state.current;
+		LadderStore s = store;
+		if (a == null || s == null)
+		{
+			return;
+		}
+		int n = a.number;
+		io.submit(() ->
+		{
+			List<RunLog.Entry> entries = s.readLog(n);
+			int bad = RunLog.verify(entries);
+			String msg = bad < 0 ? "Attempt #" + n + " log checks out: " + entries.size() + " entries, none changed."
+				: "Attempt #" + n + " log was changed at entry " + bad + ".";
+			clientThread.invokeLater(() -> chat(msg));
+		});
+	}
+
+	void openFolder()
+	{
+		Attempt a = state == null ? null : state.current;
+		if (store != null)
+		{
+			java.io.File d = a != null ? store.attemptDir(a.number) : store.dir();
+			d.mkdirs();
+			LinkBrowser.open(d.getAbsolutePath());
+		}
+	}
+
+	// ---------------------------------------------------------------- log, screenshots, Discord
+
+	private void log(Attempt a, String type, String text)
+	{
+		RunLog.Entry e = RunLog.next(a, System.currentTimeMillis(), type, text, null, null);
+		String line = gson.toJson(e);
+		int n = a.number;
+		LadderStore s = store;
+		io.submit(() -> s.appendLog(n, line));
+		a.recent.add(0, text);
+		while (a.recent.size() > 40)
+		{
+			a.recent.remove(a.recent.size() - 1);
+		}
+		dirty = true;
+	}
+
+	private boolean webhookOn()
+	{
+		return config.webhook() && DiscordPoster.validUrl(config.webhookUrl());
+	}
+
+	private void shot(Attempt a, String kind, String title, String text, int color, boolean post, int delayTicks)
+	{
+		Shot s = new Shot();
+		s.due = tick + delayTicks;
+		s.attempt = a.number;
+		s.kind = kind;
+		s.title = title;
+		s.text = text;
+		s.color = color;
+		s.post = post && webhookOn();
+		shots.add(s);
+	}
+
+	private void capture(Shot s)
+	{
+		LadderStore st = store;
+		if (st == null)
+		{
+			return;
+		}
+		drawManager.requestNextFrameListener(img ->
+		{
+			BufferedImage bi = ImageUtil.bufferedImageFromImage(img);
+			io.submit(() ->
+			{
+				byte[] png;
+				try (ByteArrayOutputStream out = new ByteArrayOutputStream())
+				{
+					ImageIO.write(bi, "png", out);
+					png = out.toByteArray();
+				}
+				catch (IOException e)
+				{
+					log.debug("Boss Ladder: screenshot failed", e);
+					return;
+				}
+				String sha = RunLog.sha256(png);
+				String file = String.format(Locale.ROOT, "%d-%s.png", System.currentTimeMillis(), s.kind);
+				st.saveShot(s.attempt, file, png);
+				if (s.post)
+				{
+					poster.post(config.webhookUrl(), s.title, s.text, s.color, png);
+				}
+				clientThread.invokeLater(() ->
+				{
+					Attempt a = state == null ? null : state.current;
+					if (a != null && a.number == s.attempt && store == st)
+					{
+						RunLog.Entry e = RunLog.next(a, System.currentTimeMillis(), "SHOT", s.title, file, sha);
+						String line = gson.toJson(e);
+						io.submit(() -> st.appendLog(s.attempt, line));
+						requestSave();
+					}
+				});
+			});
+		});
+	}
+
+	private void chat(String text)
+	{
+		chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.GAMEMESSAGE)
+			.runeLiteFormattedMessage("<col=e0b84a>Boss Ladder:</col> " + text).build());
+	}
+
+	private static String onOff(boolean b)
+	{
+		return b ? "on" : "off";
+	}
+
+	// ---------------------------------------------------------------- the view
+
+	private void refresh()
+	{
+		View v = new View();
+		v.loggedIn = state != null;
+		Attempt a = state == null ? null : state.current;
+		if (a != null && ladder != null)
+		{
+			v.hasAttempt = true;
+			v.active = a.active();
+			v.attempt = a.number;
+			v.endReason = a.endReason;
+			v.bossCount = ladder.bossCount();
+			List<Ladder.Rung> rungs = ladder.rungs();
+			for (Attempt.RungResult r : a.results)
+			{
+				v.bossesDone += rungs.get(r.index).bosses.size();
+			}
+			v.elapsed = Money.duration((a.active() ? System.currentTimeMillis() : a.endedAt) - a.startedAt);
+			if (a.rung < rungs.size())
+			{
+				Ladder.Rung r = rungs.get(a.rung);
+				v.number = r.number();
+				v.title = r.title();
+				v.combat = r.combat();
+				List<String> k = new ArrayList<>();
+				for (Ladder.Boss b : r.bosses)
+				{
+					k.add((r.bosses.size() > 1 ? b.name.replace("Dagannoth ", "") + " " : "") + a.kills.getOrDefault(b.name, 0) + "/" + a.killsPerBoss);
+				}
+				v.kills = String.join(" · ", k);
+				v.next = a.rung + 1 < rungs.size() ? rungs.get(a.rung + 1).number() + " " + rungs.get(a.rung + 1).title() : "";
+			}
+			else
+			{
+				v.number = "Done";
+				v.title = "Ladder complete";
+			}
+			if (a.active())
+			{
+				Map<Integer, Long> owned = owned(a);
+				v.total = a.currentTotal(owned, x -> price(a, x));
+				v.gp = a.gp(owned);
+				v.supplies = a.supplies(v.total);
+				checkMoney(a, v);
+			}
+			else if (!state.history.isEmpty() && state.history.get(0).number == a.number)
+			{
+				v.total = state.history.get(0).total;
+			}
+			v.closing = a.closingRung >= 0;
+			if (v.closing)
+			{
+				v.loot = a.closingLoot;
+			}
+			else if (a.rungLoot > 0 || a.results.isEmpty())
+			{
+				v.loot = a.rungLoot;
+			}
+			else
+			{
+				v.loot = a.results.get(a.results.size() - 1).loot;
+				v.lootIsLast = true;
+			}
+			v.outside = a.outside;
+			v.openFlags = a.openFlags();
+			for (int i = 0; i < a.flags.size(); i++)
+			{
+				View.FlagRow f = new View.FlagRow();
+				f.index = i;
+				f.text = a.flags.get(i).text;
+				f.approved = a.flags.get(i).approved;
+				v.flags.add(f);
+			}
+			LadderStore.Summary pb = personalBest(a.number);
+			if (pb != null)
+			{
+				v.pb = "PB: attempt #" + pb.number + ", " + pb.bossesDone + "/" + pb.bossCount + " bosses";
+			}
+			for (int i = 0; i < a.results.size(); i++)
+			{
+				Attempt.RungResult r = a.results.get(i);
+				View.Split sp = new View.Split();
+				sp.number = r.number;
+				sp.title = r.title;
+				long t = r.killedAt - a.startedAt;
+				sp.time = Money.duration(t);
+				if (pb != null && i < pb.splits.size())
+				{
+					long d = t - pb.splits.get(i);
+					sp.ahead = d <= 0;
+					sp.delta = (d <= 0 ? "-" : "+") + Money.duration(Math.abs(d));
+				}
+				sp.loot = r.loot;
+				sp.supplies = r.supplies;
+				v.splits.add(sp);
+			}
+			v.recent.addAll(a.recent);
+		}
+		if (state != null)
+		{
+			for (LadderStore.Summary s : state.history)
+			{
+				View.Past p = new View.Past();
+				p.number = s.number;
+				p.line = "#" + s.number + ": " + s.bossesDone + "/" + s.bossCount + " bosses" + (s.lastBoss != null ? " (to " + s.lastBoss + ")" : "")
+					+ ", " + Money.duration(s.endedAt - s.startedAt) + ", loot " + Money.gp(s.loot) + ". " + s.endReason + (s.flags > 0 ? " · " + s.flags + " flags" : "");
+				v.history.add(p);
+			}
+		}
+		view = v;
+		dirty = false;
+		LadderPanel p = panel;
+		if (p != null)
+		{
+			SwingUtilities.invokeLater(() -> p.update(v));
+		}
+	}
+
+	/** Money that came from nowhere, or more spent than earned, gets flagged (once per boss). */
+	private void checkMoney(Attempt a, View v)
+	{
+		if (a.closingRung >= 0 || geBusy())
+		{
+			return;
+		}
+		long tol = Math.max(25_000, a.rungLoot / 20);
+		long excess = -v.supplies;
+		if (excess > tol && excess > a.flaggedExcess + tol)
+		{
+			a.flaggedExcess = excess;
+			ruleFlag(a, "GAIN", "Wealth up " + Money.gp(excess) + " with no boss loot to explain it (picked-up items, trades, skilling?)", excess);
+		}
+		if (v.gp < -tol && !a.overBudgetFlagged)
+		{
+			a.overBudgetFlagged = true;
+			ruleFlag(a, "BUDGET", "Spent " + Money.gp(-v.gp) + " more GP than the bosses gave", -v.gp);
+		}
+	}
+
+	private LadderStore.Summary personalBest(int exclude)
+	{
+		LadderStore.Summary best = null;
+		for (LadderStore.Summary s : state.history)
+		{
+			if (s.number == exclude || s.splits.isEmpty())
+			{
+				continue;
+			}
+			if (best == null || s.bossesDone > best.bossesDone
+				|| (s.bossesDone == best.bossesDone && s.splits.get(s.splits.size() - 1) < best.splits.get(best.splits.size() - 1)))
+			{
+				best = s;
+			}
+		}
+		return best;
+	}
+
+	private static BufferedImage icon()
+	{
+		BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setColor(GOLD);
+		g.fillRect(3, 1, 2, 14);
+		g.fillRect(11, 1, 2, 14);
+		for (int y = 3; y <= 13; y += 4)
+		{
+			g.fillRect(5, y, 6, 2);
+		}
+		g.dispose();
+		return img;
+	}
+}

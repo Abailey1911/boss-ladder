@@ -1,0 +1,59 @@
+package com.bossladder;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** A read-only snapshot of the run for the overlay and the side panel, built on the client thread. */
+final class View
+{
+	static final class Split
+	{
+		String number;
+		String title;
+		String time;
+		String delta;
+		boolean ahead;
+		long loot;
+		long supplies;
+	}
+
+	static final class FlagRow
+	{
+		int index;
+		String text;
+		boolean approved;
+	}
+
+	static final class Past
+	{
+		int number;
+		String line;
+	}
+
+	boolean loggedIn;
+	boolean hasAttempt;
+	boolean active;
+	int attempt;
+	String endReason;
+	String number = "";
+	String title = "";
+	int combat;
+	String kills = "";
+	String next = "";
+	int bossesDone;
+	int bossCount;
+	String elapsed = "";
+	long total;
+	long loot;
+	boolean lootIsLast;
+	long supplies;
+	long gp;
+	long outside;
+	int openFlags;
+	boolean closing;
+	List<FlagRow> flags = new ArrayList<>();
+	List<Split> splits = new ArrayList<>();
+	List<String> recent = new ArrayList<>();
+	List<Past> history = new ArrayList<>();
+	String pb = "";
+}
