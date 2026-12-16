@@ -51,6 +51,30 @@ final class Luck
 		}
 	}
 
+	/** Boss name -> item id of its pet (or a signature drop) for the panel icons. */
+	static Map<String, Integer> icons(Gson gson)
+	{
+		try (InputStream in = Luck.class.getResourceAsStream("icons.json"))
+		{
+			if (in == null)
+			{
+				return Collections.emptyMap();
+			}
+			try (Reader r = new InputStreamReader(in, StandardCharsets.UTF_8))
+			{
+				Map<String, Integer> m = gson.fromJson(r, new com.google.gson.reflect.TypeToken<Map<String, Integer>>()
+				{
+				}.getType());
+				return m == null ? Collections.emptyMap() : m;
+			}
+		}
+		catch (Exception e)
+		{
+			log.warn("Boss Ladder: couldn't read boss icons", e);
+			return Collections.emptyMap();
+		}
+	}
+
 	boolean knows(String boss)
 	{
 		return items.containsKey(boss) || fixed.containsKey(boss);

@@ -21,7 +21,7 @@ final class Money
 	{
 		String sign = v < 0 ? "-" : "";
 		long a = Math.abs(v);
-		if (a < 10_000)
+		if (a < 1_000)
 		{
 			return sign + a;
 		}

@@ -132,6 +132,7 @@ public class BossLadderPlugin extends Plugin
 	private boolean dirty;
 	private final Map<String, Integer> lastKillTick = new HashMap<>();
 	private Luck luck;
+	private Map<String, Integer> icons = new HashMap<>();
 	private final Map<Integer, Boolean> teleportItems = new HashMap<>();
 	private String hint = "";
 	private String lastPanelKey = "";
@@ -163,8 +164,9 @@ public class BossLadderPlugin extends Plugin
 		io = Executors.newSingleThreadExecutor();
 		poster = new DiscordPoster(okHttpClient, gson);
 		luck = Luck.load(gson);
+		icons = Luck.icons(gson);
 		overlayManager.add(overlay);
-		panel = new LadderPanel(this);
+		panel = new LadderPanel(this, itemManager);
 		navButton = NavigationButton.builder().tooltip("Boss Ladder").icon(icon()).priority(7).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
 		clientThread.invokeLater(() ->
@@ -333,6 +335,25 @@ public class BossLadderPlugin extends Plugin
 	}
 
 	/** Coins and items sitting in GE offers, not yet collected. */
+	/** "120 x Monkfish (buy)" for each GE slot in use, or empty. */
+	private List<String> geOffersText()
+	{
+		List<String> out = new ArrayList<>();
+		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+		if (offers == null)
+		{
+			return out;
+		}
+		for (GrandExchangeOffer o : offers)
+		{
+			if (o != null && o.getState() != GrandExchangeOfferState.EMPTY)
+			{
+				out.add(o.getTotalQuantity() + " x " + name(o.getItemId()) + (isBuy(o.getState()) ? " buy" : " sell"));
+			}
+		}
+		return out;
+	}
+
 	private Map<Integer, Long> geItems()
 	{
 		Map<Integer, Long> m = new HashMap<>();
@@ -945,6 +966,17 @@ public class BossLadderPlugin extends Plugin
 				refresh();
 				return;
 			}
+			// GE offers hold wealth from before the run: it has to be in the bank to be set aside with it.
+			List<String> geLeft = geOffersText();
+			if (!geLeft.isEmpty())
+			{
+				hint = "Collect your Grand Exchange offers into your bank first (" + String.join(", ", geLeft)
+					+ "), or cancel them. Anything in the GE when you start would count against boss GP.";
+				chat(hint);
+				dirty = true;
+				refresh();
+				return;
+			}
 			hint = "";
 			readContainers();
 			Attempt a = new Attempt();
@@ -962,6 +994,7 @@ public class BossLadderPlugin extends Plugin
 			// Anything carried, worn or in GE offers at the start wasn't earned on the ladder.
 			Map<Integer, Long> carried = Money.sum(inv, worn, geItems());
 			long carriedValue = Attempt.value(carried, x -> price(a, x));
+			long invValue = Attempt.value(inv, x -> price(a, x)), wornValue = Attempt.value(worn, x -> price(a, x));
 			a.outside = carriedValue;
 			GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
 			if (offers != null)
@@ -983,7 +1016,8 @@ public class BossLadderPlugin extends Plugin
 			log(a, "START", "Attempt #" + a.number + " started. Rules: " + rules + ". Starting bank: " + a.stash.size() + " items, not counted.");
 			if (carriedValue > 0 || !carried.isEmpty())
 			{
-				ruleFlag(a, "START", "Started carrying or wearing items (or with GE offers): " + Money.gp(carriedValue) + " counted against boss GP", carriedValue);
+				ruleFlag(a, "START", "Started with items outside the bank (inventory " + Money.gp(invValue) + ", worn " + Money.gp(wornValue)
+					+ "): " + Money.gp(carriedValue) + " counted against boss GP", carriedValue);
 			}
 			Ladder.Rung first = ladder.rungs().get(0);
 			shot(a, "start", "Attempt #" + a.number + " started", "First boss: " + first.number() + " " + first.title() + "\n" + rules, 0xE0B84A, true, 0);
@@ -1315,6 +1349,11 @@ public class BossLadderPlugin extends Plugin
 				sp.loot = r.loot;
 				sp.supplies = r.supplies;
 				sp.luck = Luck.percent(r.loot, r.expected);
+				sp.net = r.loot - r.supplies;
+				if (r.index < ladder.rungs().size())
+				{
+					sp.icon = icons.getOrDefault(ladder.rungs().get(r.index).bosses.get(0).name, 0);
+				}
 				v.splits.add(sp);
 			}
 			long[] lk = a.luck();

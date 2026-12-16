@@ -13,6 +13,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
@@ -28,12 +29,15 @@ class LadderPanel extends PluginPanel
 	private final JPanel body = new JPanel();
 	private final JButton start = new JButton("Start attempt");
 	private final JButton end = new JButton("End attempt");
+	private final ItemManager itemManager;
 	private boolean flagsOpen;
+	private boolean logOpen;
 	private View last = new View();
 
-	LadderPanel(BossLadderPlugin plugin)
+	LadderPanel(BossLadderPlugin plugin, ItemManager itemManager)
 	{
 		this.plugin = plugin;
+		this.itemManager = itemManager;
 		setLayout(new BorderLayout());
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
@@ -127,28 +131,14 @@ class LadderPanel extends PluginPanel
 
 			if (!v.splits.isEmpty())
 			{
-				body.add(heading("Splits" + (v.pb.isEmpty() ? "" : " · " + v.pb)));
-				for (View.Split s : v.splits)
+				body.add(heading("Bosses done" + (v.pb.isEmpty() ? "" : " · " + v.pb)));
+				for (int i = v.splits.size() - 1; i >= 0; i--)
 				{
-					String delta = s.delta == null ? "" : " <font color='" + (s.ahead ? "#50c85a" : "#e65046") + "'>" + s.delta + "</font>";
-					body.add(text("<html>" + s.number + " " + esc(s.title) + ": " + s.time + delta + "<br><font color='#999999'>loot " + Money.gp(s.loot)
-						+ ", supplies " + Money.gp(s.supplies) + (s.luck.isEmpty() ? "" : ", luck " + s.luck) + "</font></html>", Color.WHITE));
+					body.add(bossRow(v.splits.get(i)));
+					body.add(Box.createVerticalStrut(2));
 				}
 			}
 
-			if (!v.recent.isEmpty())
-			{
-				body.add(heading("Log"));
-				int n = 0;
-				for (String r : v.recent)
-				{
-					if (n++ >= 15)
-					{
-						break;
-					}
-					body.add(text("<html>" + esc(r) + "</html>", Color.LIGHT_GRAY));
-				}
-			}
 			JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 4));
 			tools.setAlignmentX(Component.LEFT_ALIGNMENT);
 			JButton verify = new JButton("Check log");
@@ -188,19 +178,8 @@ class LadderPanel extends PluginPanel
 		}
 		if (v.hasAttempt && !v.flags.isEmpty())
 		{
-			JButton toggle = new JButton((flagsOpen ? "▾ " : "▸ ") + "Flags: " + v.openFlags + " open, " + (v.flags.size() - v.openFlags) + " approved");
-			toggle.setHorizontalAlignment(JButton.LEFT);
-			toggle.setForeground(v.openFlags > 0 ? new Color(240, 160, 60) : Color.LIGHT_GRAY);
-			toggle.addActionListener(e ->
-			{
-				flagsOpen = !flagsOpen;
-				update(last);
-			});
-			JPanel tp = new JPanel(new BorderLayout());
-			tp.setAlignmentX(Component.LEFT_ALIGNMENT);
-			tp.setBorder(BorderFactory.createEmptyBorder(10, 0, 4, 0));
-			tp.add(toggle, BorderLayout.CENTER);
-			body.add(tp);
+			body.add(toggle("Flags: " + v.openFlags + " open, " + (v.flags.size() - v.openFlags) + " approved", flagsOpen,
+				v.openFlags > 0 ? new Color(240, 160, 60) : Color.LIGHT_GRAY, () -> flagsOpen = !flagsOpen));
 			if (flagsOpen)
 			{
 				for (View.FlagRow f : v.flags)
@@ -219,8 +198,70 @@ class LadderPanel extends PluginPanel
 				}
 			}
 		}
+		if (v.hasAttempt && !v.recent.isEmpty())
+		{
+			body.add(toggle("Log: last " + v.recent.size() + " lines", logOpen, Color.LIGHT_GRAY, () -> logOpen = !logOpen));
+			if (logOpen)
+			{
+				for (String line : v.recent)
+				{
+					body.add(text("<html>" + esc(line) + "</html>", Color.GRAY));
+				}
+			}
+		}
 		body.revalidate();
 		body.repaint();
+	}
+
+	/** A boss you've done: its icon, name, time and luck, and what it was worth (loot minus supplies). */
+	private JPanel bossRow(View.Split s)
+	{
+		JPanel row = new JPanel(new BorderLayout(6, 0));
+		row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 8));
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		row.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, 40));
+
+		JLabel icon = new JLabel();
+		icon.setPreferredSize(new Dimension(36, 32));
+		if (s.icon > 0 && itemManager != null)
+		{
+			itemManager.getImage(s.icon).addTo(icon);
+		}
+		row.add(icon, BorderLayout.WEST);
+
+		String delta = s.delta == null ? "" : " <font color='" + (s.ahead ? "#50c85a" : "#e65046") + "'>" + s.delta + "</font>";
+		JLabel name = new JLabel("<html><font color='#ffffff'>" + esc(s.number) + " " + esc(s.title) + "</font><br><font color='#999999'>"
+			+ s.time + delta + (s.luck.isEmpty() ? "" : " · luck " + s.luck) + "</font></html>");
+		name.setFont(FontManager.getRunescapeSmallFont());
+		row.add(name, BorderLayout.CENTER);
+
+		JLabel net = new JLabel((s.net > 0 ? "+" : "") + Money.gp(s.net));
+		net.setFont(FontManager.getRunescapeBoldFont());
+		net.setForeground(s.net >= 0 ? GREEN : RED);
+		row.add(net, BorderLayout.EAST);
+
+		row.setToolTipText("Loot " + Money.gp(s.loot) + ", supplies " + Money.gp(s.supplies) + " → " + (s.net > 0 ? "+" : "") + Money.gp(s.net));
+		return row;
+	}
+
+	/** A one-line button that opens and closes the section under it. */
+	private JPanel toggle(String label, boolean open, Color color, Runnable flip)
+	{
+		JButton b = new JButton((open ? "▾ " : "▸ ") + label);
+		b.setHorizontalAlignment(JButton.LEFT);
+		b.setForeground(color);
+		b.addActionListener(e ->
+		{
+			flip.run();
+			update(last);
+		});
+		JPanel p = new JPanel(new BorderLayout());
+		p.setAlignmentX(Component.LEFT_ALIGNMENT);
+		p.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
+		p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, 40));
+		p.add(b, BorderLayout.CENTER);
+		return p;
 	}
 
 	private static JLabel heading(String s)

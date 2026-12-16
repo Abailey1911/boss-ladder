@@ -94,5 +94,8 @@ public class LadderTest
 		assertEquals("2M", Money.gp(2_000_000));
 		assertEquals("-12.5k", Money.gp(-12_500));
 		assertEquals("950", Money.gp(950));
+		assertEquals("-5.7k", Money.gp(-5_700));
+		assertEquals("4.2k", Money.gp(4_200));
+		assertEquals("1k", Money.gp(1_000));
 	}
 }

@@ -16,6 +16,10 @@ final class View
 		long loot;
 		long supplies;
 		String luck = "";
+		/** Item whose picture stands for the boss (its pet); 0 for none. */
+		int icon;
+		/** Loot minus supplies: what the boss was worth. */
+		long net;
 	}
 
 	static final class FlagRow
