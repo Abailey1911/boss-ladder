@@ -51,11 +51,11 @@ public interface BossLadderConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(keyName = "slayerBosses", name = "Slayer-task bosses", description = "Include the bosses only fought on a Slayer task (Kraken, Thermy, Cerberus, Grotesque Guardians, Sire, Hydra, Araxxor)."
-		+ " Without a task, use Skip boss in the panel: the skip is logged", section = rules, position = 5)
+	@ConfigItem(keyName = "slayerBosses", name = "Slayer-task bosses", description = "Include the bosses only fought on a Slayer task (Shellbane Gryphon, Kraken, Thermy, Cerberus, Grotesque Guardians, Sire, Hydra, Araxxor)."
+		+ " Off by default, since you can't fight them without the task", section = rules, position = 5)
 	default boolean slayerBosses()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(keyName = "pvmDeathEnds", name = "PvM death ends the attempt", description = "Dying to a boss or any monster ends the attempt", section = rules, position = 6)

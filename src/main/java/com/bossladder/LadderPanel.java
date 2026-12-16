@@ -144,7 +144,7 @@ class LadderPanel extends PluginPanel
 				JButton skip = new JButton("Skip boss (logged)");
 				skip.addActionListener(e ->
 				{
-					if (JOptionPane.showConfirmDialog(this, "Skip boss " + v.number + " " + v.title + "? The skip is logged and flagged.", "Boss Ladder", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+					if (JOptionPane.showConfirmDialog(skip, "Skip boss " + v.number + " " + v.title + "? The skip is logged and flagged.", "Boss Ladder", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
 					{
 						plugin.skipBoss();
 					}
@@ -228,7 +228,8 @@ class LadderPanel extends PluginPanel
 			{
 				for (String line : v.recent)
 				{
-					body.add(text("<html>" + esc(line) + "</html>", Color.GRAY));
+					body.add(logLine(line));
+					body.add(Box.createVerticalStrut(3));
 				}
 			}
 		}
@@ -266,6 +267,20 @@ class LadderPanel extends PluginPanel
 
 		row.setToolTipText("Loot " + Money.gp(s.loot) + ", supplies " + Money.gp(s.supplies) + " → " + (s.net > 0 ? "+" : "") + Money.gp(s.net));
 		return row;
+	}
+
+	/** One log entry: a bullet, then the text wrapping beside it so each entry reads as its own block. */
+	private static JPanel logLine(String line)
+	{
+		JPanel p = new JPanel(new BorderLayout(4, 0));
+		p.setOpaque(false);
+		p.setAlignmentX(Component.LEFT_ALIGNMENT);
+		JLabel dot = text("•", Color.LIGHT_GRAY);
+		dot.setVerticalAlignment(JLabel.TOP);
+		p.add(dot, BorderLayout.WEST);
+		p.add(text("<html><body style='width:155px'>" + esc(line) + "</body></html>", Color.LIGHT_GRAY), BorderLayout.CENTER);
+		p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
+		return p;
 	}
 
 	/** A one-line button that opens and closes the section under it. */

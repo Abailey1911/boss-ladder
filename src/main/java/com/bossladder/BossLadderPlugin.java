@@ -514,10 +514,11 @@ public class BossLadderPlugin extends Plugin
 			else
 			{
 				a.bank = now;
+				long before = a.outside;
 				List<String> used = a.useStash(now, x -> price(a, x), this::name);
 				if (!used.isEmpty())
 				{
-					log(a, "OUTSIDE", "Took from the starting bank (counted against boss GP): " + String.join(", ", used));
+					ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", used) + ", counted against boss GP", a.outside - before);
 				}
 				if (a.closingRung >= 0)
 				{

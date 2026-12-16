@@ -98,4 +98,16 @@ public class LadderTest
 		assertEquals("4.2k", Money.gp(4_200));
 		assertEquals("1k", Money.gp(1_000));
 	}
+
+	/** Bosses that need something first (a casket, a grown seed, a Slayer task) are not on the default ladder. */
+	@Test
+	public void defaultLadderLeavesOutBossesThatNeedSomethingFirst()
+	{
+		java.util.List<String> names = Ladder.pick(true, true, false, false, false);
+		for (String n : new String[]{"Mimic", "Hespori", "Shellbane Gryphon", "Kraken", "Cerberus"})
+		{
+			assertTrue(n, !names.contains(n));
+		}
+		assertTrue(names.contains("Obor"));
+	}
 }

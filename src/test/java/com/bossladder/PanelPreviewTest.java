@@ -58,6 +58,7 @@ public class PanelPreviewTest
 		View.FlagRow f = new View.FlagRow();
 		f.text = "Started with items outside the bank (inventory 0, worn 0): 0 counted against boss GP";
 		v.flags.add(f);
+		v.recent.add("Took from the starting bank: 1 x Saradomin sword (90.5k), counted against boss GP");
 		v.recent.add("Bought 10 x Shark for 9.8k (GE)");
 		v.recent.add("Boss #3 Barrows: loot 210k, supplies 30.1k");
 
@@ -66,6 +67,7 @@ public class PanelPreviewTest
 		{
 			LadderPanel p = new LadderPanel(null, null);
 			p.update(v);
+			open(p, "▸ Log");
 			p.setSize(new Dimension(242, Math.max(500, p.getPreferredSize().height)));
 			layout(p);
 			img[0] = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -89,6 +91,22 @@ public class PanelPreviewTest
 		s.net = loot - supplies;
 		s.luck = luck;
 		return s;
+	}
+
+	private static void open(Container c, String prefix)
+	{
+		for (Component k : c.getComponents())
+		{
+			if (k instanceof javax.swing.JButton && ((javax.swing.JButton) k).getText().startsWith(prefix))
+			{
+				((javax.swing.JButton) k).doClick();
+				return;
+			}
+			if (k instanceof Container)
+			{
+				open((Container) k, prefix);
+			}
+		}
 	}
 
 	private static void layout(Component c)

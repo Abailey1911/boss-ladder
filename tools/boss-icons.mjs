@@ -3,7 +3,7 @@
 const UA = {"User-Agent": "boss-ladder-plugin-dev (icons)"};
 const W = "https://oldschool.runescape.wiki/api.php";
 const icon = {
- "Brutus":"Raw beef","Obor":"Hill giant club","Barrows":"Dharok's helm","Bryophyta":"Bryophyta's essence","Gemstone Crab":"Uncut diamond","Mimic":"Reward casket (elite)",
+ "Brutus":"Beef","Obor":"Hill giant club","Barrows":"Dharok's helm","Bryophyta":"Bryophyta's essence","Gemstone Crab":"Uncut diamond","Mimic":"Reward casket (elite)",
  "Chaos Fanatic":"Pet chaos elemental","Crazy Archaeologist":"Fedora","Scorpia":"Scorpia's offspring","Giant Mole":"Baby mole","Shellbane Gryphon":"Gryphon feather",
  "Scurrius":"Scurry","Amoxliatl":"Moxi","Calvar'ion":"Vet'ion jr.","Deranged Archaeologist":"Fedora","King Black Dragon":"Prince black dragon",
  "Hespori":"Bottomless compost bucket","Kraken":"Pet kraken","Thermonuclear Smoke Devil":"Pet smoke devil","Spindel":"Venenatis spiderling",
