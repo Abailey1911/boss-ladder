@@ -1,11 +1,15 @@
 package com.bossladder;
 
+
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import javax.inject.Inject;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
@@ -78,16 +82,20 @@ class LadderOverlay extends Overlay
 		return new int[]{above, Math.max(0, below)};
 	}
 
-	/** Draws the four boxes; static so a test can render it to an image. */
+	/** Draws the boxes (four, plus what's owed to the bank); static so a test can render it to an image. */
 	static Dimension draw(Graphics2D g, View v, OverlaySize z)
 	{
-		Box[] boxes = {
+		List<Box> list = new ArrayList<>(Arrays.asList(
 			new Box("", v.active ? "Boss " + v.number : "#" + v.attempt + " over", LABEL,
 				v.active ? v.title + (v.closing ? " - loot up!" : "") : v.endReason),
 			new Box("Total", Money.gp(v.total), YELLOW, "GP " + Money.gp(v.gp) + (v.outside > 0 ? " · out " + Money.gp(v.outside) : "")),
 			new Box(v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, (v.luck.isEmpty() ? "" : "Luck " + v.luck + " · ") + v.bossesDone + "/" + v.bossCount),
-			new Box("Supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed),
-		};
+			new Box("Supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed)));
+		if (v.active && v.owed > 0)
+		{
+			list.add(new Box("Owe bank", Money.gp(v.owed), RED, v.canPay >= v.owed ? "Pay back in the panel" : "Deposit coins, Pay back"));
+		}
+		Box[] boxes = list.toArray(new Box[0]);
 
 		Font lf = z.labelFont(), vf = z.valueFont(), df = z.detailFont();
 		FontMetrics lm = g.getFontMetrics(lf), vm = g.getFontMetrics(vf), dm = g.getFontMetrics(df);
@@ -113,7 +121,8 @@ class LadderOverlay extends Overlay
 		{
 			box(g, boxes[i], (i % 2) * (w + gap), (i / 2) * (h + gap), w, h, inset, base1, base2, lf, vf, df);
 		}
-		return new Dimension(2 * w + gap, 2 * h + gap);
+		int rows = (boxes.length + 1) / 2;
+		return new Dimension(2 * w + gap, rows * h + (rows - 1) * gap);
 	}
 
 	private static void box(Graphics2D g, Box b, int x, int y, int w, int h, int inset, int base1, int base2, Font lf, Font vf, Font df)

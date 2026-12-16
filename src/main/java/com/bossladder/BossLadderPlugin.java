@@ -549,12 +549,11 @@ public class BossLadderPlugin extends Plugin
 					log(a, "INFO", "Starting bank corrected: " + dropped + " bank placeholders had been counted as items");
 				}
 				a.bank = now;
-				long before = a.outside;
 				List<String> used = a.useStash(now, x -> price(a, x), this::name);
 				if (!used.isEmpty())
 				{
-					ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", used) + ", counted against boss GP"
-						+ (a.owed > 0 ? ". You owe your bank " + Money.gp(a.owed) + ": deposit that in coins and press Pay back" : ""), a.outside - before);
+					// flagged together when the bank closes (see bankClosed)
+					log(a, "TAKEN", "Taken from the starting bank: " + String.join(", ", used));
 				}
 				for (long[] back : a.returnStash(now))
 				{
@@ -634,8 +633,7 @@ public class BossLadderPlugin extends Plugin
 				String what = Math.abs(doses) + " doses of " + p.getKey();
 				if (r[0] > 0)
 				{
-					ruleFlag(a, "outside", "Took from potion storage (stored before the run): " + what + " (" + Money.gp(r[0]) + "), counted against boss GP"
-						+ ". You owe your bank " + Money.gp(a.owed) + ": deposit that in coins and press Pay back", r[0]);
+					log(a, "TAKEN", "Taken from potion storage (stored before the run): " + what + " (" + Money.gp(r[0]) + ")");
 				}
 				else if (r[1] > 0)
 				{
@@ -651,6 +649,25 @@ public class BossLadderPlugin extends Plugin
 		}
 		lastHeld = held;
 		bankWasOpen = open;
+		if (a != null && !open)
+		{
+			bankClosed(a);
+		}
+	}
+
+	/** One flag for a banking trip's withdrawals, with the total owed, once the bank is shut. */
+	private void bankClosed(Attempt a)
+	{
+		long[] gp = new long[1];
+		List<String> lines = a.unflaggedWithdrawals(this::name, gp);
+		if (lines.isEmpty())
+		{
+			return;
+		}
+		ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", lines) + ", counted against boss GP"
+			+ (a.owed > 0 ? ". You owe your bank " + Money.gp(a.owed) + " in total: deposit that in coins and press Pay back" : ""), gp[0]);
+		dirty = true;
+		requestSave();
 	}
 
 	/** Coins went down and items came in, with the bank shut: a shop (or chest) purchase. */
@@ -1544,8 +1561,29 @@ public class BossLadderPlugin extends Plugin
 		});
 	}
 
+	/** Whether the Boss Ladder panel is the one open in the sidebar: chat messages and panel updates only then. */
+	private volatile boolean panelOpen;
+
+	void panelShown(boolean open)
+	{
+		panelOpen = open;
+		if (open)
+		{
+			clientThread.invokeLater(() ->
+			{
+				lastPanelKey = null;
+				dirty = true;
+				refresh();
+			});
+		}
+	}
+
 	private void chat(String text)
 	{
+		if (!panelOpen)
+		{
+			return; // still in the log; chat only while the panel is open
+		}
 		chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.GAMEMESSAGE)
 			.runeLiteFormattedMessage("<col=e0b84a>Boss Ladder:</col> " + text).build());
 	}
@@ -1761,7 +1799,7 @@ public class BossLadderPlugin extends Plugin
 		// Only rebuild the panel when something on it changed: rebuilding it repaints the whole client.
 		String key = gson.toJson(v);
 		LadderPanel p = panel;
-		if (p != null && !key.equals(lastPanelKey))
+		if (p != null && panelOpen && !key.equals(lastPanelKey))
 		{
 			lastPanelKey = key;
 			SwingUtilities.invokeLater(() -> p.update(v));

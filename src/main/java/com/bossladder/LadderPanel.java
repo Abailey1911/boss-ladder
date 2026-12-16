@@ -74,6 +74,24 @@ class LadderPanel extends PluginPanel
 		update(new View());
 	}
 
+	@Override
+	public void onActivate()
+	{
+		if (plugin != null)
+		{
+			plugin.panelShown(true);
+		}
+	}
+
+	@Override
+	public void onDeactivate()
+	{
+		if (plugin != null)
+		{
+			plugin.panelShown(false);
+		}
+	}
+
 	void update(View v)
 	{
 		last = v;

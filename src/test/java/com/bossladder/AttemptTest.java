@@ -313,4 +313,25 @@ public class AttemptTest
 		assertEquals(0, a.potionValue);
 		assertEquals(1_000, a.owed);
 	}
+
+	/** A banking trip's withdrawals are flagged once, together, and only what's still taken. */
+	@Test
+	public void withdrawalsFlaggedTogetherOnClose()
+	{
+		Attempt a = start(m(SHARK, 10, ItemID.COINS, 50_000));
+		a.useStash(m(SHARK, 6, ItemID.COINS, 50_000), P, N);
+		a.potionMoved("Super combat potion", 4, 1_000);
+		long[] gp = new long[1];
+		java.util.List<String> lines = a.unflaggedWithdrawals(N, gp);
+		assertEquals(2, lines.size());
+		assertEquals(4_000 + 4_000, gp[0]);
+		// nothing new: no second flag
+		assertTrue(a.unflaggedWithdrawals(N, gp).isEmpty());
+		// two more sharks out, one put back before closing: one shark flagged
+		a.useStash(m(SHARK, 4, ItemID.COINS, 50_000), P, N);
+		a.returnStash(m(SHARK, 5, ItemID.COINS, 50_000));
+		lines = a.unflaggedWithdrawals(N, gp);
+		assertEquals(1, lines.size());
+		assertEquals(1_000, gp[0]);
+	}
 }

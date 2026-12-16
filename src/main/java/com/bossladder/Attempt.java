@@ -78,6 +78,9 @@ final class Attempt
 	Map<String, Long> potionDoses = new HashMap<>();
 	long potionValue;
 	Map<String, long[]> potionTaken = new HashMap<>();
+	/** What of taken / potionTaken has been flagged: withdrawals are flagged together when the bank closes. */
+	Map<Integer, Long> flaggedTaken = new HashMap<>();
+	Map<String, Long> flaggedPotions = new HashMap<>();
 	/** 1 once bank placeholders are left out of the bank (older saves counted them as the item). */
 	int bankVersion;
 	long outside;
@@ -219,6 +222,8 @@ final class Attempt
 		owed -= pay;
 		taken.clear();
 		potionTaken.clear();
+		flaggedTaken.clear();
+		flaggedPotions.clear();
 		return pay;
 	}
 
@@ -275,6 +280,42 @@ final class Attempt
 			}
 		}
 		return new long[]{charged, refunded};
+	}
+
+	/**
+	 * Withdrawals from the starting bank (and potion storage) not flagged yet: one line each, and their
+	 * cost in out[0]. Marks them flagged. Called when the bank closes so a banking trip is one flag.
+	 */
+	List<String> unflaggedWithdrawals(Names names, long[] out)
+	{
+		List<String> lines = new ArrayList<>();
+		long gp = 0;
+		for (Map.Entry<Integer, long[]> e : taken.entrySet())
+		{
+			long q = e.getValue()[0] - flaggedTaken.getOrDefault(e.getKey(), 0L);
+			if (q > 0)
+			{
+				long cost = q * e.getValue()[1];
+				gp += cost;
+				lines.add(q + " x " + names.of(e.getKey()) + " (" + (cost > 0 ? Money.gp(cost) : "no GE price") + ")");
+			}
+		}
+		for (Map.Entry<String, long[]> e : potionTaken.entrySet())
+		{
+			long q = e.getValue()[0] - flaggedPotions.getOrDefault(e.getKey(), 0L);
+			if (q > 0)
+			{
+				long cost = q * e.getValue()[1];
+				gp += cost;
+				lines.add(q + " doses of " + e.getKey() + " from potion storage (" + Money.gp(cost) + ")");
+			}
+		}
+		flaggedTaken.clear();
+		taken.forEach((k, v) -> flaggedTaken.put(k, v[0]));
+		flaggedPotions.clear();
+		potionTaken.forEach((k, v) -> flaggedPotions.put(k, v[0]));
+		out[0] = gp;
+		return lines;
 	}
 
 	static long[] preOffer(int item, int canonical, boolean buy, long price, long total, long sold, long spent)
