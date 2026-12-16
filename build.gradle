@@ -44,6 +44,10 @@ tasks.register('run', JavaExec) {
 	// mid-fight that the normal client never checks, so skip that package.
 	jvmArgs "-ea", "-da:net.runelite.client.plugins.gpu..."
 	args "--developer-mode", "--debug"
+	// -PdevHome=<dir>: run with its own .runelite so it can sit next to the normal client
+	if (project.hasProperty('devHome')) {
+		jvmArgs "-Duser.home=" + project.property('devHome')
+	}
 }
 
 tasks.register('shadowJar', Jar) {
