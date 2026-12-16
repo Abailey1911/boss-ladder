@@ -47,11 +47,12 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GrandExchangeOfferChanged;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.WidgetClosed;
+import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
@@ -481,8 +482,7 @@ public class BossLadderPlugin extends Plugin
 
 	private boolean bankOpen()
 	{
-		Widget w = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
-		return w != null && !w.isHidden();
+		return bankUp;
 	}
 
 	// ---------------------------------------------------------------- events
@@ -589,6 +589,26 @@ public class BossLadderPlugin extends Plugin
 	private static final Pattern DOSE = Pattern.compile("^(.+?)\\s*\\(([1-6])\\)$");
 	private Map<Integer, Long> lastHeld;
 	private boolean bankWasOpen;
+	/** The bank interface is up (its widget events; checking a component's visibility wasn't reliable). */
+	private boolean bankUp;
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded e)
+	{
+		if (e.getGroupId() == InterfaceID.BANKMAIN)
+		{
+			bankUp = true;
+		}
+	}
+
+	@Subscribe
+	public void onWidgetClosed(WidgetClosed e)
+	{
+		if (e.getGroupId() == InterfaceID.BANKMAIN)
+		{
+			bankUp = false;
+		}
+	}
 
 	/**
 	 * Potion storage isn't in the bank's item list, so while the bank is open a potion that turns up in
@@ -597,8 +617,11 @@ public class BossLadderPlugin extends Plugin
 	 */
 	private void potionStorageCheck(Attempt a)
 	{
-		Widget w = client.getWidget(InterfaceID.Bankmain.ITEMS);
-		boolean open = a != null && w != null && !w.isHidden();
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			bankUp = false;
+		}
+		boolean open = a != null && bankUp;
 		Map<Integer, Long> held = a == null ? null : Money.sum(inv, worn, a.bank, a.lootingBag);
 		if (open && bankWasOpen && lastHeld != null)
 		{
@@ -630,18 +653,18 @@ public class BossLadderPlugin extends Plugin
 					continue;
 				}
 				long[] r = a.potionMoved(p.getKey(), doses, p.getValue()[1]);
-				String what = Math.abs(doses) + " doses of " + p.getKey();
-				if (r[0] > 0)
+				String potion = p.getKey();
+				if (r[2] > 0)
 				{
-					log(a, "TAKEN", "Taken from potion storage (stored before the run): " + what + " (" + Money.gp(r[0]) + ")");
+					log(a, "TAKEN", "Taken from potion storage (stored before the run): " + r[2] + " doses of " + potion + " (" + Money.gp(r[0]) + ")");
 				}
-				else if (r[1] > 0)
+				if (r[1] > 0)
 				{
-					log(a, "PUTBACK", "Put back in potion storage: " + what + ", " + Money.gp(r[1]) + " no longer counted against boss GP");
+					log(a, "PUTBACK", "Put back in potion storage: " + potion + ", " + Money.gp(r[1]) + " no longer counted against boss GP");
 				}
-				else
+				if (r[3] > 0)
 				{
-					log(a, "POTIONS", (doses > 0 ? "Took the run's own " : "Stored the run's ") + what + (doses > 0 ? " from" : " in") + " potion storage");
+					log(a, "POTIONS", (doses > 0 ? "Took the run's own " : "Stored the run's ") + r[3] + " doses of " + potion + (doses > 0 ? " from" : " in") + " potion storage");
 				}
 				dirty = true;
 				requestSave();

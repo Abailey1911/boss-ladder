@@ -231,14 +231,15 @@ final class Attempt
 	 * Doses of a potion moved between the inventory and potion storage while banking: positive came out,
 	 * negative went in. The run's own stored doses come out first; anything beyond them was stored before
 	 * the run and is charged (and owed). Doses going in refund earlier charges first, then are kept as the
-	 * run's. Returns {gp charged, gp refunded}.
+	 * run's. Returns {gp charged, gp refunded, doses from before the run, doses that were the run's}.
 	 */
 	long[] potionMoved(String potion, long doses, long perDose)
 	{
-		long charged = 0, refunded = 0;
+		long charged = 0, refunded = 0, fromStart = 0, own = 0;
 		if (doses > 0)
 		{
 			long mine = Math.min(doses, potionDoses.getOrDefault(potion, 0L));
+			own = mine;
 			if (mine > 0)
 			{
 				potionDoses.merge(potion, -mine, Long::sum);
@@ -248,6 +249,7 @@ final class Attempt
 			long rest = doses - mine;
 			if (rest > 0)
 			{
+				fromStart = rest;
 				charged = rest * perDose;
 				outside += charged;
 				owed += charged;
@@ -273,13 +275,14 @@ final class Attempt
 				owed = Math.max(0, owed - refunded);
 			}
 			long rest = in - back;
+			own = rest;
 			if (rest > 0)
 			{
 				potionDoses.merge(potion, rest, Long::sum);
 				potionValue += rest * perDose;
 			}
 		}
-		return new long[]{charged, refunded};
+		return new long[]{charged, refunded, fromStart, own};
 	}
 
 	/**

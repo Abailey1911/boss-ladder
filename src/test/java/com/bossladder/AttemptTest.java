@@ -294,11 +294,11 @@ public class AttemptTest
 	{
 		Attempt a = start(m());
 		// 8 doses out that were there before the run: charged and owed
-		assertArrayEquals(new long[]{8_000, 0}, a.potionMoved("Super combat potion", 8, 1_000));
+		assertArrayEquals(new long[]{8_000, 0, 8, 0}, a.potionMoved("Super combat potion", 8, 1_000));
 		assertEquals(8_000, a.outside);
 		assertEquals(8_000, a.owed);
 		// 4 back in: refunded
-		assertArrayEquals(new long[]{0, 4_000}, a.potionMoved("Super combat potion", -4, 1_000));
+		assertArrayEquals(new long[]{0, 4_000, 0, 0}, a.potionMoved("Super combat potion", -4, 1_000));
 		assertEquals(4_000, a.owed);
 		// 6 more in: 4 refund the rest, 2 are the run's own, still counted in the total
 		Map<Integer, Long> none = m();
@@ -309,7 +309,7 @@ public class AttemptTest
 		assertEquals(2_000, a.potionValue);
 		assertEquals(before + 4_000 + 2_000, a.currentTotal(none, P));
 		// the run's own 2 come out free, the next 1 is charged
-		assertArrayEquals(new long[]{1_000, 0}, a.potionMoved("Super combat potion", 3, 1_000));
+		assertArrayEquals(new long[]{1_000, 0, 1, 2}, a.potionMoved("Super combat potion", 3, 1_000));
 		assertEquals(0, a.potionValue);
 		assertEquals(1_000, a.owed);
 	}
