@@ -125,7 +125,10 @@ final class Attempt
 			{
 				stash.put(e.getKey(), have);
 			}
-			out.add(used + " x " + names.of(e.getKey()) + " (" + Money.gp(cost) + ")");
+			if (cost > 0)
+			{
+				out.add(used + " x " + names.of(e.getKey()) + " (" + Money.gp(cost) + ")");
+			}
 		}
 		return out;
 	}

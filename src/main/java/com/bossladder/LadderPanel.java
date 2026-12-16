@@ -28,6 +28,8 @@ class LadderPanel extends PluginPanel
 	private final JPanel body = new JPanel();
 	private final JButton start = new JButton("Start attempt");
 	private final JButton end = new JButton("End attempt");
+	private boolean flagsOpen;
+	private View last = new View();
 
 	LadderPanel(BossLadderPlugin plugin)
 	{
@@ -55,10 +57,17 @@ class LadderPanel extends PluginPanel
 
 	void update(View v)
 	{
+		last = v;
 		start.setEnabled(v.loggedIn && !v.active);
+		start.setText(v.loggedIn && !v.active ? "Start #" + v.nextAttempt : "Start attempt");
 		end.setEnabled(v.active);
 		body.removeAll();
 		body.add(Box.createVerticalStrut(8));
+		if (!v.hint.isEmpty() && !v.active)
+		{
+			body.add(text("<html>" + esc(v.hint) + "</html>", new Color(240, 160, 60)));
+			body.add(Box.createVerticalStrut(6));
+		}
 		if (!v.loggedIn)
 		{
 			body.add(text("Log in to start or see your attempts.", Color.LIGHT_GRAY));
@@ -73,6 +82,7 @@ class LadderPanel extends PluginPanel
 			if (!v.active && v.endReason != null)
 			{
 				body.add(text(v.endReason, RED));
+				body.add(text("<html>Press <b>Start #" + v.nextAttempt + "</b> to go again (open your bank once first if you haven't this login).</html>", Color.LIGHT_GRAY));
 			}
 			if (v.active)
 			{
@@ -86,7 +96,7 @@ class LadderPanel extends PluginPanel
 					body.add(text("Next: " + v.next, Color.GRAY));
 				}
 			}
-			body.add(text(v.bossesDone + "/" + v.bossCount + " bosses · " + v.elapsed, Color.LIGHT_GRAY));
+			body.add(text(v.bossesDone + "/" + v.bossCount + " bosses · " + v.elapsedMin, Color.LIGHT_GRAY));
 			body.add(Box.createVerticalStrut(6));
 			body.add(row("Current total", Money.gp(v.total), GOLD));
 			body.add(row("GP from bosses", Money.gp(v.gp), v.gp < 0 ? RED : Color.WHITE));
@@ -113,25 +123,6 @@ class LadderPanel extends PluginPanel
 					}
 				});
 				body.add(left(skip));
-			}
-
-			if (!v.flags.isEmpty())
-			{
-				body.add(heading("Flags (" + v.openFlags + " open)"));
-				for (View.FlagRow f : v.flags)
-				{
-					JPanel p = new JPanel(new BorderLayout(4, 0));
-					p.setAlignmentX(Component.LEFT_ALIGNMENT);
-					p.add(text("<html>" + esc(f.text) + "</html>", f.approved ? Color.GRAY : new Color(240, 160, 60)), BorderLayout.CENTER);
-					if (!f.approved && v.active)
-					{
-						JButton ok = new JButton("OK");
-						ok.setToolTipText("Approve: it was allowed (the approval is logged)");
-						ok.addActionListener(e -> plugin.approveFlag(f.index));
-						p.add(ok, BorderLayout.EAST);
-					}
-					body.add(p);
-				}
 			}
 
 			if (!v.splits.isEmpty())
@@ -177,6 +168,39 @@ class LadderPanel extends PluginPanel
 			for (View.Past p : v.history)
 			{
 				body.add(text("<html>" + esc(p.line) + "</html>", Color.LIGHT_GRAY));
+			}
+		}
+		if (v.hasAttempt && !v.flags.isEmpty())
+		{
+			JButton toggle = new JButton((flagsOpen ? "▾ " : "▸ ") + "Flags: " + v.openFlags + " open, " + (v.flags.size() - v.openFlags) + " approved");
+			toggle.setHorizontalAlignment(JButton.LEFT);
+			toggle.setForeground(v.openFlags > 0 ? new Color(240, 160, 60) : Color.LIGHT_GRAY);
+			toggle.addActionListener(e ->
+			{
+				flagsOpen = !flagsOpen;
+				update(last);
+			});
+			JPanel tp = new JPanel(new BorderLayout());
+			tp.setAlignmentX(Component.LEFT_ALIGNMENT);
+			tp.setBorder(BorderFactory.createEmptyBorder(10, 0, 4, 0));
+			tp.add(toggle, BorderLayout.CENTER);
+			body.add(tp);
+			if (flagsOpen)
+			{
+				for (View.FlagRow f : v.flags)
+				{
+					JPanel p = new JPanel(new BorderLayout(4, 0));
+					p.setAlignmentX(Component.LEFT_ALIGNMENT);
+					p.add(text("<html>" + esc(f.text) + "</html>", f.approved ? Color.GRAY : new Color(240, 160, 60)), BorderLayout.CENTER);
+					if (!f.approved && v.active)
+					{
+						JButton ok = new JButton("OK");
+						ok.setToolTipText("Approve: it was allowed (the approval is logged)");
+						ok.addActionListener(e -> plugin.approveFlag(f.index));
+						p.add(ok, BorderLayout.EAST);
+					}
+					body.add(p);
+				}
 			}
 		}
 		body.revalidate();

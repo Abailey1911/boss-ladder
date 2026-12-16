@@ -43,7 +43,13 @@ final class View
 	String next = "";
 	int bossesDone;
 	int bossCount;
-	String elapsed = "";
+	/** Run time with seconds, for the overlay; left out of the panel's change check so it doesn't redraw every tick. */
+	transient String elapsed = "";
+	/** Run time to the minute, for the panel. */
+	String elapsedMin = "";
+	int nextAttempt = 1;
+	/** Why the last button press didn't work, shown under the buttons. */
+	String hint = "";
 	long total;
 	long loot;
 	boolean lootIsLast;

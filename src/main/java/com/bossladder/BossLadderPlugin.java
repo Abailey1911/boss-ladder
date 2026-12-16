@@ -131,6 +131,9 @@ public class BossLadderPlugin extends Plugin
 	private boolean dirty;
 	private final Map<String, Integer> lastKillTick = new HashMap<>();
 	private Luck luck;
+	private final Map<Integer, Boolean> teleportItems = new HashMap<>();
+	private String hint = "";
+	private String lastPanelKey = "";
 	private final List<Shot> shots = new ArrayList<>();
 
 	@Getter
@@ -262,6 +265,10 @@ public class BossLadderPlugin extends Plugin
 		{
 			return 1;
 		}
+		if (freeTeleport(id))
+		{
+			return 0;
+		}
 		Long f = a.prices.get(id);
 		if (f != null)
 		{
@@ -275,8 +282,17 @@ public class BossLadderPlugin extends Plugin
 		return p;
 	}
 
+	private boolean freeTeleport(int id)
+	{
+		return config.freeTeleports() && teleportItems.computeIfAbsent(id, x -> Teleports.is(name(x)));
+	}
+
 	private long livePrice(int id)
 	{
+		if (freeTeleport(id))
+		{
+			return 0;
+		}
 		if (config.valueShards() && (id == ItemID.PRIF_CRYSTAL_SHARD || id == ItemID.PRIF_CRYSTAL_SHARD_CRUSHED))
 		{
 			// One dust turns one dose into a divine dose; a shard crushes into ten dust.
@@ -918,18 +934,24 @@ public class BossLadderPlugin extends Plugin
 				chat("End the current attempt first.");
 				return;
 			}
-			if (!bankOpen())
+			// The bank stays readable after it closes, so it only has to have been opened once this login.
+			ItemContainer bankNow = client.getItemContainer(InventoryID.BANK);
+			if (bankNow == null)
 			{
-				chat("Open your bank, then press Start: the plugin needs to see what you start with.");
+				hint = "Open your bank once (it can be closed again), then press Start: the plugin needs to see what you start with.";
+				chat(hint);
+				dirty = true;
+				refresh();
 				return;
 			}
+			hint = "";
 			readContainers();
 			Attempt a = new Attempt();
 			a.number = state.nextAttempt++;
 			a.startedAt = System.currentTimeMillis();
 			a.ladder = Ladder.pick(config.wilderness(), config.raids(), config.groupBosses(), config.skillingBosses(), config.slayerBosses());
 			a.killsPerBoss = config.killsPerBoss();
-			a.bank = canon(client.getItemContainer(InventoryID.BANK));
+			a.bank = canon(bankNow);
 			a.stash = new HashMap<>(a.bank);
 			a.lootingBag = new HashMap<>();
 			state.current = a;
@@ -1180,7 +1202,9 @@ public class BossLadderPlugin extends Plugin
 			{
 				v.bossesDone += rungs.get(r.index).bosses.size();
 			}
-			v.elapsed = Money.duration((a.active() ? System.currentTimeMillis() : a.endedAt) - a.startedAt);
+			long ran = (a.active() ? System.currentTimeMillis() : a.endedAt) - a.startedAt;
+			v.elapsed = Money.duration(ran);
+			v.elapsedMin = Money.minutes(ran);
 			if (a.rung < rungs.size())
 			{
 				Ladder.Rung r = rungs.get(a.rung);
@@ -1277,11 +1301,16 @@ public class BossLadderPlugin extends Plugin
 				v.history.add(p);
 			}
 		}
+		v.hint = hint;
+		v.nextAttempt = state == null ? 1 : state.nextAttempt;
 		view = v;
 		dirty = false;
+		// Only rebuild the panel when something on it changed: rebuilding it repaints the whole client.
+		String key = gson.toJson(v);
 		LadderPanel p = panel;
-		if (p != null)
+		if (p != null && !key.equals(lastPanelKey))
 		{
+			lastPanelKey = key;
 			SwingUtilities.invokeLater(() -> p.update(v));
 		}
 	}

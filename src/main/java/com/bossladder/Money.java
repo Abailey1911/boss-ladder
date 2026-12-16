@@ -79,6 +79,13 @@ final class Money
 		return out;
 	}
 
+	/** "47m", "2h 05m". */
+	static String minutes(long ms)
+	{
+		long m = Math.max(0, ms / 60_000);
+		return m >= 60 ? String.format(Locale.ROOT, "%dh %02dm", m / 60, m % 60) : m + "m";
+	}
+
 	static String duration(long ms)
 	{
 		long s = Math.max(0, ms / 1000);
