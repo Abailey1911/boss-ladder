@@ -120,6 +120,53 @@ public class PanelPreviewTest
 		return s;
 	}
 
+	/** The Dagannoth Kings: all three up at once, to build/panel-preview-dks.png. */
+	@Test
+	public void kingsPreview() throws Exception
+	{
+		View v = new View();
+		v.loggedIn = true;
+		v.hasAttempt = true;
+		v.active = true;
+		v.attempt = 3;
+		v.number = "#20-22";
+		v.title = "Prime · Supreme";
+		v.combat = 303;
+		v.next = "#23 Chaos Elemental";
+		v.bossesDone = 20;
+		v.bossCount = 52;
+		v.elapsedMin = "2h 10m";
+		String[][] kings = {{"Dagannoth Prime", "0/1"}, {"Dagannoth Rex", "1/1"}, {"Dagannoth Supreme", "0/1"}};
+		for (String[] k : kings)
+		{
+			View.BossLine b = new View.BossLine();
+			b.name = k[0];
+			b.kills = k[1];
+			b.done = k[1].equals("1/1");
+			v.bossLines.add(b);
+		}
+		BufferedImage[] img = new BufferedImage[1];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			LadderPanel p = new LadderPanel(null, null);
+			p.update(v);
+			p.setSize(new Dimension(242, 330));
+			layout(p);
+			img[0] = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_RGB);
+			Graphics2D g = img[0].createGraphics();
+			p.printAll(g);
+			g.dispose();
+		});
+		ImageIO.write(img[0], "png", new File("build/panel-preview-dks.png"));
+		BufferedImage o = new BufferedImage(260, 120, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = o.createGraphics();
+		g.setColor(java.awt.Color.DARK_GRAY);
+		g.fillRect(0, 0, 260, 120);
+		LadderOverlay.draw(g, v, OverlaySize.SMALL);
+		g.dispose();
+		ImageIO.write(o, "png", new File("build/overlay-preview-dks.png"));
+	}
+
 	private static View.Item item(int id, String name, long qty, long value, String rate, boolean spoon)
 	{
 		View.Item it = new View.Item();

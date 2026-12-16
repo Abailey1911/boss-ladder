@@ -127,8 +127,21 @@ class LadderPanel extends PluginPanel
 			}
 			if (v.active)
 			{
-				body.add(text("<html><b>Boss " + v.number + "</b> " + v.title + (v.combat > 0 ? " (lvl " + v.combat + ")" : "") + "</html>", Color.WHITE));
-				if (!v.kills.isEmpty())
+				if (v.bossLines.size() > 1)
+				{
+					// all of them are up at once, kill them in any order
+					body.add(text("<html><b>Bosses " + v.number + "</b>" + (v.combat > 0 ? " (lvl " + v.combat + ")" : "") + " · any order</html>", Color.WHITE));
+					for (View.BossLine b : v.bossLines)
+					{
+						body.add(text("<html>&nbsp;&nbsp;" + (b.done ? "<font color='#50c85a'>" : "") + esc(b.name) + " " + b.kills
+							+ (b.done ? " done</font>" : "") + "</html>", b.done ? GREEN : Color.WHITE));
+					}
+				}
+				else
+				{
+					body.add(text("<html><b>Boss " + v.number + "</b> " + v.title + (v.combat > 0 ? " (lvl " + v.combat + ")" : "") + "</html>", Color.WHITE));
+				}
+				if (!v.kills.isEmpty() && v.bossLines.size() <= 1)
 				{
 					body.add(text("Kills: " + v.kills, Color.LIGHT_GRAY));
 				}

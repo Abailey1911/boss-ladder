@@ -1424,15 +1424,34 @@ public class BossLadderPlugin extends Plugin
 			{
 				Ladder.Rung r = rungs.get(a.rung);
 				v.number = r.number();
-				v.title = r.title();
+				v.title = r.shownTitle();
 				v.combat = r.combat();
 				List<String> k = new ArrayList<>();
+				List<String> left = new ArrayList<>();
 				for (Ladder.Boss b : r.bosses)
 				{
-					k.add((r.bosses.size() > 1 ? b.name.replace("Dagannoth ", "") + " " : "") + a.kills.getOrDefault(b.name, 0) + "/" + a.killsPerBoss);
+					int got = a.kills.getOrDefault(b.name, 0);
+					k.add((r.bosses.size() > 1 ? b.name.replace("Dagannoth ", "") + " " : "") + got + "/" + a.killsPerBoss);
+					if (r.bosses.size() > 1)
+					{
+						View.BossLine line = new View.BossLine();
+						line.name = b.shown();
+						line.kills = got + "/" + a.killsPerBoss;
+						line.done = got >= a.killsPerBoss;
+						v.bossLines.add(line);
+						if (!line.done)
+						{
+							left.add(b.shown().replace("Dagannoth ", ""));
+						}
+					}
 				}
 				v.kills = String.join(" · ", k);
-				v.next = a.rung + 1 < rungs.size() ? rungs.get(a.rung + 1).number() + " " + rungs.get(a.rung + 1).title() : "";
+				if (r.bosses.size() > 1 && !left.isEmpty())
+				{
+					// the overlay box is small: just the ones still to kill ("Prime · Rex · Supreme")
+					v.title = String.join(" · ", left);
+				}
+				v.next = a.rung + 1 < rungs.size() ? rungs.get(a.rung + 1).number() + " " + rungs.get(a.rung + 1).shownTitle() : "";
 			}
 			else
 			{

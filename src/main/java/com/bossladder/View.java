@@ -60,6 +60,15 @@ final class View
 	String title = "";
 	int combat;
 	String kills = "";
+	/** A shared rung (the Dagannoth Kings): each boss on its own line, all up at once. */
+	List<BossLine> bossLines = new ArrayList<>();
+
+	static final class BossLine
+	{
+		String name;
+		String kills;
+		boolean done;
+	}
 	String next = "";
 	int bossesDone;
 	int bossCount;

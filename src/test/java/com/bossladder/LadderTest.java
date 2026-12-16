@@ -48,6 +48,8 @@ public class LadderTest
 		assertEquals(3, dks.bosses.size());
 		assertEquals(dks, l.rungOf("Dagannoth Supreme"));
 		assertEquals(l.rungOf("Spindel").index + 1, dks.index);
+		assertEquals("Dagannoth Prime, Rex & Supreme", dks.shownTitle());
+		assertEquals("Vorkath", l.rungOf("Vorkath").shownTitle());
 	}
 
 	@Test

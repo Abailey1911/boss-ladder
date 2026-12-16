@@ -95,6 +95,23 @@ final class Ladder
 			return b.group != null ? b.group : b.shown();
 		}
 
+		/** For the screen: a shared rung lists its bosses ("Dagannoth Prime, Rex & Supreme"); saved results keep title(). */
+		String shownTitle()
+		{
+			if (bosses.size() == 1)
+			{
+				return title();
+			}
+			StringBuilder sb = new StringBuilder(bosses.get(0).shown());
+			String family = bosses.get(0).shown().contains(" ") ? bosses.get(0).shown().substring(0, bosses.get(0).shown().indexOf(' ') + 1) : "";
+			for (int i = 1; i < bosses.size(); i++)
+			{
+				String n = bosses.get(i).shown();
+				sb.append(i == bosses.size() - 1 ? " & " : ", ").append(!family.isEmpty() && n.startsWith(family) ? n.substring(family.length()) : n);
+			}
+			return sb.toString();
+		}
+
 		int combat()
 		{
 			return bosses.get(0).combat;
