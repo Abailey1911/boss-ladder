@@ -54,6 +54,8 @@ final class View
 	int nextAttempt = 1;
 	/** Why the last button press didn't work, shown under the buttons. */
 	String hint = "";
+	/** Before an attempt: what still has to be deposited or collected. Empty when ready to start. */
+	List<String> ready = new ArrayList<>();
 	long total;
 	long loot;
 	boolean lootIsLast;

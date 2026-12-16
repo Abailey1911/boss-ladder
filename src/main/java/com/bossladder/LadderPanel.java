@@ -67,7 +67,18 @@ class LadderPanel extends PluginPanel
 		end.setEnabled(v.active);
 		body.removeAll();
 		body.add(Box.createVerticalStrut(8));
-		if (!v.hint.isEmpty() && !v.active)
+		if (v.loggedIn && !v.active && !v.ready.isEmpty())
+		{
+			StringBuilder sb = new StringBuilder("<html><b>Before you start:</b>");
+			for (String r : v.ready)
+			{
+				sb.append("<br>• ").append(esc(r));
+			}
+			sb.append("<br><font color='#999999'>Everything you own goes in the bank first: it's set aside, and anything taken back out counts against boss GP.</font></html>");
+			body.add(text(sb.toString(), new Color(240, 160, 60)));
+			body.add(Box.createVerticalStrut(6));
+		}
+		else if (!v.hint.isEmpty() && !v.active)
 		{
 			body.add(text("<html>" + esc(v.hint) + "</html>", new Color(240, 160, 60)));
 			body.add(Box.createVerticalStrut(6));

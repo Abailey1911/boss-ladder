@@ -334,7 +334,50 @@ public class BossLadderPlugin extends Plugin
 		worn = canon(client.getItemContainer(InventoryID.WORN));
 	}
 
-	/** Coins and items sitting in GE offers, not yet collected. */
+	/**
+	 * What has to happen before an attempt can start: an empty inventory, nothing worn, nothing in the GE
+	 * (all of it is wealth from before the run, which belongs in the starting bank) and the bank seen once.
+	 */
+	private List<String> notReady()
+	{
+		List<String> out = new ArrayList<>();
+		readContainers();
+		if (!worn.isEmpty())
+		{
+			out.add("Take off and bank your worn items: " + names(worn));
+		}
+		if (!inv.isEmpty())
+		{
+			out.add("Bank your inventory: " + names(inv));
+		}
+		List<String> ge = geOffersText();
+		if (!ge.isEmpty())
+		{
+			out.add("Collect or cancel your GE offers: " + String.join(", ", ge.subList(0, Math.min(3, ge.size()))) + (ge.size() > 3 ? ", +" + (ge.size() - 3) + " more" : ""));
+		}
+		if (client.getItemContainer(InventoryID.BANK) == null)
+		{
+			out.add("Open your bank once (it can be closed again)");
+		}
+		return out;
+	}
+
+	/** "Dragon scimitar, 2 x Shark, +3 more" */
+	private String names(Map<Integer, Long> items)
+	{
+		List<String> n = new ArrayList<>();
+		for (Map.Entry<Integer, Long> e : items.entrySet())
+		{
+			if (n.size() == 3)
+			{
+				n.add("+" + (items.size() - 3) + " more");
+				break;
+			}
+			n.add((e.getValue() > 1 ? e.getValue() + " x " : "") + name(e.getKey()));
+		}
+		return String.join(", ", n);
+	}
+
 	/** "120 x Monkfish (buy)" for each GE slot in use, or empty. */
 	private List<String> geOffersText()
 	{
@@ -354,6 +397,7 @@ public class BossLadderPlugin extends Plugin
 		return out;
 	}
 
+	/** Coins and items sitting in GE offers, not yet collected. */
 	private Map<Integer, Long> geItems()
 	{
 		Map<Integer, Long> m = new HashMap<>();
@@ -956,27 +1000,18 @@ public class BossLadderPlugin extends Plugin
 				chat("End the current attempt first.");
 				return;
 			}
-			// The bank stays readable after it closes, so it only has to have been opened once this login.
+			// Everything from before the run has to be in the bank, which is then set aside. The bank stays
+			// readable after it closes, so it only has to have been opened once this login.
+			List<String> todo = notReady();
+			if (!todo.isEmpty())
+			{
+				hint = "Not yet: " + String.join(". ", todo) + ".";
+				chat(hint);
+				dirty = true;
+				refresh();
+				return;
+			}
 			ItemContainer bankNow = client.getItemContainer(InventoryID.BANK);
-			if (bankNow == null)
-			{
-				hint = "Open your bank once (it can be closed again), then press Start: the plugin needs to see what you start with.";
-				chat(hint);
-				dirty = true;
-				refresh();
-				return;
-			}
-			// GE offers hold wealth from before the run: it has to be in the bank to be set aside with it.
-			List<String> geLeft = geOffersText();
-			if (!geLeft.isEmpty())
-			{
-				hint = "Collect your Grand Exchange offers into your bank first (" + String.join(", ", geLeft)
-					+ "), or cancel them. Anything in the GE when you start would count against boss GP.";
-				chat(hint);
-				dirty = true;
-				refresh();
-				return;
-			}
 			hint = "";
 			readContainers();
 			Attempt a = new Attempt();
@@ -1374,6 +1409,14 @@ public class BossLadderPlugin extends Plugin
 			}
 		}
 		v.hint = hint;
+		if (state != null && active() == null)
+		{
+			v.ready = notReady();
+			if (v.ready.isEmpty())
+			{
+				v.hint = "";
+			}
+		}
 		v.nextAttempt = state == null ? 1 : state.nextAttempt;
 		view = v;
 		dirty = false;
