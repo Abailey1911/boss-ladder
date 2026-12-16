@@ -66,6 +66,29 @@ final class LadderStore
 		return dir;
 	}
 
+	/**
+	 * Reset: moves every attempt aside to a "-reset-&lt;time&gt;" folder next to this one (kept, not deleted),
+	 * so the next attempt is #1 again. Returns the folder it went to, or null if there was nothing to move.
+	 */
+	File archive(long now)
+	{
+		if (!dir.exists())
+		{
+			return null;
+		}
+		File to = new File(dir.getParentFile(), dir.getName() + "-reset-" + now);
+		try
+		{
+			Files.move(dir.toPath(), to.toPath());
+			return to;
+		}
+		catch (IOException e)
+		{
+			log.warn("Boss Ladder: couldn't move {} aside for the reset", dir, e);
+			return null;
+		}
+	}
+
 	File attemptDir(int number)
 	{
 		return new File(dir, "attempt-" + number);

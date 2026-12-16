@@ -69,7 +69,7 @@ public class OverlayPreviewTest
 	@Test
 	public void noTextTouchesAnEdgeAtAnySize() throws Exception
 	{
-		for (LadderOverlay.Size z : LadderOverlay.Size.values())
+		for (OverlaySize z : OverlaySize.values())
 		{
 			for (View v : awkward())
 			{
@@ -155,11 +155,11 @@ public class OverlayPreviewTest
 		g.setColor(new Color(70, 90, 50));
 		g.fillRect(0, 0, img.getWidth(), img.getHeight());
 		g.translate(8, 8);
-		Dimension s = LadderOverlay.draw(g, typical(), LadderOverlay.Size.SMALL);
+		Dimension s = LadderOverlay.draw(g, typical(), OverlaySize.SMALL);
 		g.translate(s.width + 12, 0);
-		Dimension m = LadderOverlay.draw(g, typical(), LadderOverlay.Size.MEDIUM);
+		Dimension m = LadderOverlay.draw(g, typical(), OverlaySize.MEDIUM);
 		g.translate(-(s.width + 12), Math.max(s.height, m.height) + 12);
-		Dimension l = LadderOverlay.draw(g, typical(), LadderOverlay.Size.LARGE);
+		Dimension l = LadderOverlay.draw(g, typical(), OverlaySize.LARGE);
 		g.dispose();
 		File out = new File("build/overlay-preview.png");
 		out.getParentFile().mkdirs();

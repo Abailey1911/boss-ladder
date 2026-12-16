@@ -124,4 +124,28 @@ public class LadderStoreTest
 		// the attempt knows how far its log went, so cutting the tail off shows too
 		assertEquals(2, a.logSeq);
 	}
+
+	@Test
+	public void resetMovesEverythingAsideAndStartsAtOne() throws Exception
+	{
+		File root = tmp.newFolder("root");
+		File acct = new File(root, "123");
+		LadderStore st = new LadderStore(gson, acct);
+		LadderStore.State s = new LadderStore.State();
+		s.nextAttempt = 6;
+		st.save(gson.toJson(s));
+		st.saveShot(5, "x.png", new byte[]{1});
+
+		File to = st.archive(42);
+		assertNotNull(to);
+		assertEquals("123-reset-42", to.getName());
+		assertTrue(new File(to, "attempt-5/x.png").isFile());
+		assertTrue(new File(to, "state.json").isFile());
+
+		st.save(gson.toJson(new LadderStore.State()));
+		assertEquals(1, st.load().nextAttempt);
+		assertTrue(st.load().history.isEmpty());
+		// nothing to move the second time round is fine too
+		assertNull(new LadderStore(gson, new File(root, "never")).archive(43));
+	}
 }

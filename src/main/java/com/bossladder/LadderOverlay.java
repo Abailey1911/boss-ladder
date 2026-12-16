@@ -17,77 +17,6 @@ import net.runelite.client.ui.overlay.OverlayPosition;
  */
 class LadderOverlay extends Overlay
 {
-	enum Size
-	{
-		SMALL("Small"),
-		MEDIUM("Medium"),
-		LARGE("Large");
-
-		private final String label;
-
-		Size(String label)
-		{
-			this.label = label;
-		}
-
-		@Override
-		public String toString()
-		{
-			return label;
-		}
-
-		Font labelFont()
-		{
-			return this == LARGE ? FontManager.getRunescapeFont() : FontManager.getRunescapeSmallFont();
-		}
-
-		Font valueFont()
-		{
-			switch (this)
-			{
-				case SMALL:
-					return FontManager.getRunescapeSmallFont();
-				case MEDIUM:
-					return FontManager.getRunescapeBoldFont();
-				default:
-					return FontManager.getRunescapeBoldFont().deriveFont(22f);
-			}
-		}
-
-		Font detailFont()
-		{
-			return this == LARGE ? FontManager.getRunescapeFont() : FontManager.getRunescapeSmallFont();
-		}
-
-		/** Space between text and the inside of the border, left/right and top/bottom. */
-		int padX()
-		{
-			return this == SMALL ? 5 : this == MEDIUM ? 7 : 9;
-		}
-
-		int padY()
-		{
-			return this == SMALL ? 4 : this == MEDIUM ? 5 : 6;
-		}
-
-		int gap()
-		{
-			return this == SMALL ? 2 : 3;
-		}
-
-		/** Narrowest box, so the grid doesn't jump around as numbers change. */
-		int minWidth()
-		{
-			return this == SMALL ? 96 : this == MEDIUM ? 124 : 168;
-		}
-
-		/** Widest box: longer detail text is shortened with "…". */
-		int maxWidth()
-		{
-			return this == SMALL ? 130 : this == MEDIUM ? 165 : 220;
-		}
-	}
-
 	/** The border is two pixels thick. */
 	static final int BORDER = 2;
 	/** Least space between a label and its number on the same line. */
@@ -150,7 +79,7 @@ class LadderOverlay extends Overlay
 	}
 
 	/** Draws the four boxes; static so a test can render it to an image. */
-	static Dimension draw(Graphics2D g, View v, Size z)
+	static Dimension draw(Graphics2D g, View v, OverlaySize z)
 	{
 		Box[] boxes = {
 			new Box("", v.active ? "Boss " + v.number : "#" + v.attempt + " over", LABEL,

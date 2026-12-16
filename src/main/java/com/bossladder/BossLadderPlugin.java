@@ -7,6 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1023,6 +1024,38 @@ public class BossLadderPlugin extends Plugin
 			ruleFlag(a, "SKIP", "Skipped boss " + r.number() + " " + r.title(), 0);
 			a.finishRung(r, System.currentTimeMillis());
 			closeRung(a, false);
+			refresh();
+		});
+	}
+
+	/** Back to zero: every attempt is moved aside (kept on disk) and the next one is #1. */
+	void resetAll()
+	{
+		clientThread.invokeLater(() ->
+		{
+			LadderStore s = store;
+			if (s == null || state == null)
+			{
+				chat("Log in first.");
+				return;
+			}
+			int had = state.history.size() + (state.current != null && state.current.active() ? 1 : 0);
+			state = new LadderStore.State();
+			ladder = null;
+			lastKillTick.clear();
+			shots.clear();
+			closeAtTick = -1;
+			hint = "";
+			saveDue = false;
+			String json = gson.toJson(state);
+			io.submit(() ->
+			{
+				File to = s.archive(System.currentTimeMillis());
+				s.save(json);
+				String where = to == null ? "" : " Old attempts were kept in " + to.getName() + ".";
+				clientThread.invokeLater(() -> chat("Reset: " + had + " attempt" + (had == 1 ? "" : "s") + " cleared, the next one is #1." + where));
+			});
+			dirty = true;
 			refresh();
 		});
 	}

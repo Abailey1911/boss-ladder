@@ -170,6 +170,22 @@ class LadderPanel extends PluginPanel
 				body.add(text("<html>" + esc(p.line) + "</html>", Color.LIGHT_GRAY));
 			}
 		}
+		if (v.loggedIn && (v.hasAttempt || !v.history.isEmpty()))
+		{
+			JButton reset = new JButton("Reset all attempts");
+			reset.setToolTipText("Start over from attempt #1. Old attempts and screenshots are moved aside, not deleted.");
+			reset.addActionListener(e ->
+			{
+				String msg = (v.active ? "This ends attempt #" + v.attempt + " and clears" : "This clears") + " every attempt, so the next one is #1."
+					+ "\nThe old attempts, logs and screenshots are moved to a backup folder, not deleted.";
+				if (JOptionPane.showConfirmDialog(this, msg, "Reset all attempts?", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION)
+				{
+					plugin.resetAll();
+				}
+			});
+			body.add(Box.createVerticalStrut(10));
+			body.add(left(reset));
+		}
 		if (v.hasAttempt && !v.flags.isEmpty())
 		{
 			JButton toggle = new JButton((flagsOpen ? "▾ " : "▸ ") + "Flags: " + v.openFlags + " open, " + (v.flags.size() - v.openFlags) + " approved");

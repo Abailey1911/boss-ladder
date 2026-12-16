@@ -97,9 +97,9 @@ public interface BossLadderConfig extends Config
 	}
 
 	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small suits stretched mode, which scales overlays up", position = 4)
-	default LadderOverlay.Size overlaySize()
+	default OverlaySize overlaySize()
 	{
-		return LadderOverlay.Size.SMALL;
+		return OverlaySize.SMALL;
 	}
 
 	@ConfigItem(keyName = "shotDrops", name = "Boss drops", description = "Screenshot every ladder boss drop", section = proof, position = 0)
