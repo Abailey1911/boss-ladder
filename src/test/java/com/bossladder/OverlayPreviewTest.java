@@ -8,14 +8,19 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.Test;
 
 public class OverlayPreviewTest
 {
-	/** Renders the overlay to build/overlay-preview.png (on a game-ish background) and checks its size. */
-	@Test
-	public void compactOverlay() throws Exception
+	/** Least clear space between any text pixel and the box's outer edge: the 2px border plus 3px. */
+	private static final int CLEAR = LadderOverlay.BORDER + 3;
+	private static final Color LABEL = new Color(255, 152, 31);
+	private static final Color[] VALUES = {LABEL, new Color(255, 230, 60), new Color(80, 230, 90), new Color(240, 60, 50)};
+
+	private static View typical()
 	{
 		View v = new View();
 		v.hasAttempt = true;
@@ -31,23 +36,136 @@ public class OverlayPreviewTest
 		v.bossesDone = 11;
 		v.bossCount = 62;
 		v.elapsed = "1:12:09";
+		return v;
+	}
 
-		BufferedImage img = new BufferedImage(290, 150, BufferedImage.TYPE_INT_ARGB);
+	/** Worst cases: long numbers, negative GP, outside items, long titles and an attempt that's over. */
+	private static List<View> awkward()
+	{
+		List<View> out = new ArrayList<>();
+		out.add(typical());
+		View a = typical();
+		a.number = "#59";
+		a.title = "Thermonuclear Smoke Devil";
+		a.closing = true;
+		a.total = -12_345_678;
+		a.gp = -999_999_999;
+		a.outside = 1_210_000_000;
+		a.loot = 1_999_999_999;
+		a.lootIsLast = true;
+		a.supplies = 888_888_888;
+		a.luck = "10000%";
+		a.openFlags = 12;
+		out.add(a);
+		View b = typical();
+		b.active = false;
+		b.attempt = 123;
+		b.endReason = "Died to Phosani's Nightmare (PvM death ends the attempt)";
+		b.elapsed = "123:59:59";
+		out.add(b);
+		return out;
+	}
+
+	@Test
+	public void noTextTouchesAnEdgeAtAnySize() throws Exception
+	{
+		for (LadderOverlay.Size z : LadderOverlay.Size.values())
+		{
+			for (View v : awkward())
+			{
+				BufferedImage img = new BufferedImage(600, 200, BufferedImage.TYPE_INT_ARGB);
+				Graphics2D g = img.createGraphics();
+				Dimension d = LadderOverlay.draw(g, v, z);
+				g.dispose();
+				int gap = z.gap(), w = (d.width - gap) / 2, h = (d.height - gap) / 2;
+				for (int i = 0; i < 4; i++)
+				{
+					int x0 = (i % 2) * (w + gap), y0 = (i / 2) * (h + gap);
+					int text = 0;
+					for (int y = y0; y < y0 + h; y++)
+					{
+						for (int x = x0; x < x0 + w; x++)
+						{
+							if (!isText(img.getRGB(x, y)))
+							{
+								continue;
+							}
+							text++;
+							int edge = Math.min(Math.min(x - x0, x0 + w - 1 - x), Math.min(y - y0, y0 + h - 1 - y));
+							assertTrue(z + " box " + i + " text at (" + (x - x0) + "," + (y - y0) + ") is " + edge + "px from the edge of a " + w + "x" + h + " box",
+								edge >= CLEAR);
+						}
+					}
+					assertTrue(z + " box " + i + " has text", text > 0);
+					if (i > 0)
+					{
+						// label (orange) and number (its own color) on line one keep apart
+						int labelRight = -1, valueLeft = Integer.MAX_VALUE;
+						for (int y = y0; y < y0 + h / 2; y++)
+						{
+							for (int x = x0; x < x0 + w; x++)
+							{
+								int rgb = img.getRGB(x, y) & 0xFFFFFF;
+								if (rgb == (LABEL.getRGB() & 0xFFFFFF))
+								{
+									labelRight = Math.max(labelRight, x);
+								}
+								else if (rgb == (VALUES[i].getRGB() & 0xFFFFFF))
+								{
+									valueLeft = Math.min(valueLeft, x);
+								}
+							}
+						}
+						assertTrue(z + " box " + i + " lost its number", valueLeft != Integer.MAX_VALUE);
+						assertTrue(z + " box " + i + " label ends at " + labelRight + ", number starts at " + valueLeft, labelRight < 0 || valueLeft - labelRight >= 4);
+					}
+				}
+				// nothing drawn outside the reported size
+				for (int y = 0; y < img.getHeight(); y++)
+				{
+					for (int x = 0; x < img.getWidth(); x++)
+					{
+						if (x >= d.width || y >= d.height)
+						{
+							assertEquals(z + " drew outside its size at " + x + "," + y, 0, img.getRGB(x, y) >>> 24);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/** Text and its shadow are opaque; the box fill is see-through and the border has its own two colors. */
+	private static boolean isText(int argb)
+	{
+		if ((argb >>> 24) != 255)
+		{
+			return false;
+		}
+		int rgb = argb & 0xFFFFFF;
+		return rgb != (LadderOverlay.EDGE.getRGB() & 0xFFFFFF) && rgb != (LadderOverlay.EDGE_DARK.getRGB() & 0xFFFFFF);
+	}
+
+	/** Renders all three sizes to build/overlay-preview.png, on a game-ish background, for a look. */
+	@Test
+	public void preview() throws Exception
+	{
+		BufferedImage img = new BufferedImage(560, 250, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		g.setColor(new Color(70, 90, 50));
-		g.fillRect(0, 0, 290, 150);
-		g.translate(10, 10);
-		Dimension small = LadderOverlay.draw(g, v, LadderOverlay.Size.SMALL);
-		g.translate(0, 60);
-		v.outside = 1_210_000;
-		v.closing = true;
-		Dimension medium = LadderOverlay.draw(g, v, LadderOverlay.Size.MEDIUM);
+		g.fillRect(0, 0, img.getWidth(), img.getHeight());
+		g.translate(8, 8);
+		Dimension s = LadderOverlay.draw(g, typical(), LadderOverlay.Size.SMALL);
+		g.translate(s.width + 12, 0);
+		Dimension m = LadderOverlay.draw(g, typical(), LadderOverlay.Size.MEDIUM);
+		g.translate(-(s.width + 12), Math.max(s.height, m.height) + 12);
+		Dimension l = LadderOverlay.draw(g, typical(), LadderOverlay.Size.LARGE);
 		g.dispose();
 		File out = new File("build/overlay-preview.png");
 		out.getParentFile().mkdirs();
 		ImageIO.write(img, "png", out);
-		assertTrue("small is " + small, small.width <= 205 && small.height <= 50);
-		assertTrue("medium is " + medium, medium.width <= 255 && medium.height <= 70);
+		assertTrue("small " + s, s.width < m.width && s.height < m.height);
+		assertTrue("medium " + m, m.width < l.width && m.height < l.height);
 	}
 
 	@Test

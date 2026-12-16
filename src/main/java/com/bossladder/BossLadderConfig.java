@@ -96,7 +96,7 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small suits stretched mode, which scales overlays up", position = 4)
+	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small suits stretched mode, which scales overlays up", position = 4)
 	default LadderOverlay.Size overlaySize()
 	{
 		return LadderOverlay.Size.SMALL;
