@@ -32,17 +32,22 @@ public class OverlayPreviewTest
 		v.bossCount = 62;
 		v.elapsed = "1:12:09";
 
-		BufferedImage img = new BufferedImage(300, 90, BufferedImage.TYPE_INT_ARGB);
+		BufferedImage img = new BufferedImage(290, 150, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		g.setColor(new Color(70, 90, 50));
-		g.fillRect(0, 0, 300, 90);
+		g.fillRect(0, 0, 290, 150);
 		g.translate(10, 10);
-		Dimension d = LadderOverlay.draw(g, v);
+		Dimension small = LadderOverlay.draw(g, v, LadderOverlay.Size.SMALL);
+		g.translate(0, 60);
+		v.outside = 1_210_000;
+		v.closing = true;
+		Dimension medium = LadderOverlay.draw(g, v, LadderOverlay.Size.MEDIUM);
 		g.dispose();
 		File out = new File("build/overlay-preview.png");
 		out.getParentFile().mkdirs();
 		ImageIO.write(img, "png", out);
-		assertTrue("overlay is " + d, d.width <= 240 && d.height <= 70);
+		assertTrue("small is " + small, small.width <= 205 && small.height <= 50);
+		assertTrue("medium is " + medium, medium.width <= 255 && medium.height <= 70);
 	}
 
 	@Test

@@ -1,6 +1,5 @@
 package com.bossladder;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -14,7 +13,34 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 /** Four boxes: boss number, current total, loot and supplies. Drawn from the plugin's last snapshot. */
 class LadderOverlay extends Overlay
 {
-	private static final int W = 118, H = 32, GAP = 3;
+	enum Size
+	{
+		SMALL("Small", 100, 24, 2, false),
+		MEDIUM("Medium", 126, 32, 3, true);
+
+		private final String label;
+		final int w, h, gap;
+		/** Bold, larger numbers. */
+		final boolean bold;
+
+		Size(String label, int w, int h, int gap, boolean bold)
+		{
+			this.label = label;
+			this.w = w;
+			this.h = h;
+			this.gap = gap;
+			this.bold = bold;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	/** Space between the text and the box edge. */
+	private static final int PAD = 6;
 	private static final Color FILL = new Color(38, 32, 25, 225);
 	private static final Color EDGE = new Color(122, 104, 76);
 	private static final Color EDGE_DARK = new Color(20, 16, 12);
@@ -44,60 +70,64 @@ class LadderOverlay extends Overlay
 		{
 			return null;
 		}
-		return draw(g, v);
+		return draw(g, v, config.overlaySize());
 	}
 
 	/** Draws the four boxes; static so a test can render it to an image. */
-	static Dimension draw(Graphics2D g, View v)
+	static Dimension draw(Graphics2D g, View v, Size z)
 	{
-		Font big = FontManager.getRunescapeBoldFont();
+		Font value = z.bold ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont();
 		Font small = FontManager.getRunescapeSmallFont();
+		int w = z.w, h = z.h, gap = z.gap;
 
 		String boss = v.active ? "Boss " + v.number : "#" + v.attempt + " over";
 		String bossSub = v.active ? v.title + (v.closing ? " - loot up!" : "") : (v.endReason == null ? "" : v.endReason);
-		box(g, 0, 0, "", boss, LABEL, bossSub, big, small);
-		box(g, W + GAP, 0, "Total", Money.gp(v.total), YELLOW, "GP " + Money.gp(v.gp) + (v.outside > 0 ? " · out " + Money.gp(v.outside) : ""), big, small);
-		box(g, 0, H + GAP, v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, (v.luck.isEmpty() ? "Attempt #" + v.attempt : "Luck " + v.luck) + " · " + v.bossesDone + "/" + v.bossCount, big, small);
-		box(g, W + GAP, H + GAP, "Supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed, big, small);
-		return new Dimension(2 * W + GAP, 2 * H + GAP);
+		box(g, z, 0, 0, "", boss, LABEL, bossSub, value, small);
+		box(g, z, w + gap, 0, "Total", Money.gp(v.total), YELLOW, "GP " + Money.gp(v.gp) + (v.outside > 0 ? " · out " + Money.gp(v.outside) : ""), value, small);
+		box(g, z, 0, h + gap, v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, (v.luck.isEmpty() ? "" : "Luck " + v.luck + " · ") + v.bossesDone + "/" + v.bossCount, value, small);
+		box(g, z, w + gap, h + gap, "Supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed, value, small);
+		return new Dimension(2 * w + gap, 2 * h + gap);
 	}
 
-	private static void box(Graphics2D g, int x, int y, String label, String value, Color valueColor, String sub, Font big, Font small)
+	private static void box(Graphics2D g, Size z, int x, int y, String label, String val, Color valueColor, String sub, Font value, Font small)
 	{
+		int w = z.w, h = z.h;
 		g.setColor(FILL);
-		g.fillRect(x, y, W, H);
-		g.setStroke(new BasicStroke(1f));
+		g.fillRect(x, y, w, h);
 		g.setColor(EDGE_DARK);
-		g.drawRect(x, y, W - 1, H - 1);
+		g.drawRect(x, y, w - 1, h - 1);
 		g.setColor(EDGE);
-		g.drawRect(x + 1, y + 1, W - 3, H - 3);
+		g.drawRect(x + 1, y + 1, w - 3, h - 3);
 
-		int tx = x + 5;
+		// Line one: label on the left, value on the right; line two: the detail.
+		int line1 = y + (z.bold ? 14 : 11), line2 = y + h - (z.bold ? 5 : 4);
+		int left = x + PAD, right = x + w - PAD;
 		if (!label.isEmpty())
 		{
 			g.setFont(small);
-			shadow(g, label, tx, y + 14, LABEL);
+			shadow(g, label, left, line1, LABEL);
 		}
-		g.setFont(big);
+		g.setFont(value);
 		FontMetrics fm = g.getFontMetrics();
-		String val = value;
-		int vx = label.isEmpty() ? tx : x + W - 5 - fm.stringWidth(val);
-		shadow(g, val, vx, y + 14, valueColor);
+		shadow(g, val, label.isEmpty() ? left : right - fm.stringWidth(val), line1, valueColor);
 		if (sub != null && !sub.isEmpty())
 		{
 			g.setFont(small);
-			FontMetrics sm = g.getFontMetrics();
-			String s = sub;
-			while (s.length() > 3 && sm.stringWidth(s) > W - 12)
-			{
-				s = s.substring(0, s.length() - 2);
-			}
-			if (!s.equals(sub))
-			{
-				s = s + "…";
-			}
-			shadow(g, s, tx, y + H - 5, MUTED);
+			shadow(g, fit(g.getFontMetrics(), sub, right - left), left, line2, MUTED);
 		}
+	}
+
+	private static String fit(FontMetrics fm, String s, int width)
+	{
+		if (fm.stringWidth(s) <= width)
+		{
+			return s;
+		}
+		while (s.length() > 1 && fm.stringWidth(s + "…") > width)
+		{
+			s = s.substring(0, s.length() - 1);
+		}
+		return s.trim() + "…";
 	}
 
 	private static void shadow(Graphics2D g, String s, int x, int y, Color c)
