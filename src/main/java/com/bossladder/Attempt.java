@@ -68,6 +68,8 @@ final class Attempt
 	Map<Integer, Long> stash = new HashMap<>();
 	/** Starting-bank items taken out and charged: item -> {quantity still out, cost per item}. */
 	Map<Integer, long[]> taken = new HashMap<>();
+	/** What the run owes the starting bank for things taken out of it, until paid back in coins or put back. */
+	long owed;
 	long outside;
 	long lootTotal;
 	long rungLoot;
@@ -139,6 +141,7 @@ final class Attempt
 			long[] t = taken.computeIfAbsent(e.getKey(), k -> new long[]{0, unit});
 			t[0] += used;
 			t[1] = unit;
+			owed += cost;
 			if (have <= 0)
 			{
 				stash.remove(e.getKey());
@@ -147,10 +150,8 @@ final class Attempt
 			{
 				stash.put(e.getKey(), have);
 			}
-			if (cost > 0)
-			{
-				out.add(used + " x " + names.of(e.getKey()) + " (" + Money.gp(cost) + ")");
-			}
+			// untradeables (Masori (f), a fire cape) have no price but taking them is still flagged
+			out.add(used + " x " + names.of(e.getKey()) + " (" + (cost > 0 ? Money.gp(cost) : "no GE price") + ")");
 		}
 		return out;
 	}
@@ -174,6 +175,7 @@ final class Attempt
 			long refund = back * t[1];
 			Money.add(stash, e.getKey(), back);
 			outside -= refund;
+			owed = Math.max(0, owed - refund);
 			t[0] -= back;
 			if (t[0] <= 0)
 			{
@@ -182,6 +184,31 @@ final class Attempt
 			out.add(new long[]{e.getKey(), back, refund});
 		}
 		return out;
+	}
+
+	/** Coins in the bank that belong to the run (beyond the starting bank's): what can pay the bank back. */
+	long runCoinsInBank()
+	{
+		return Math.max(0, bank.getOrDefault(ItemID.COINS, 0L) - stash.getOrDefault(ItemID.COINS, 0L));
+	}
+
+	/**
+	 * Pays the starting bank back from the run's coins in the bank: those coins join the starting bank
+	 * and the charge comes off. Totals don't move (the cost was already counted); the debt is settled.
+	 * Returns the amount paid.
+	 */
+	long payBack()
+	{
+		long pay = Math.min(owed, runCoinsInBank());
+		if (pay <= 0)
+		{
+			return 0;
+		}
+		Money.add(stash, ItemID.COINS, pay);
+		outside -= pay;
+		owed -= pay;
+		taken.clear();
+		return pay;
 	}
 
 	static long[] preOffer(int item, int canonical, boolean buy, long price, long total, long sold, long spent)

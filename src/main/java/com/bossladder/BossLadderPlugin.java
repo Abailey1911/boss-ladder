@@ -513,12 +513,14 @@ public class BossLadderPlugin extends Plugin
 			}
 			else
 			{
+				log.debug("Boss Ladder: bank changed, {} item kinds (starting bank {})", now.size(), a.stash.size());
 				a.bank = now;
 				long before = a.outside;
 				List<String> used = a.useStash(now, x -> price(a, x), this::name);
 				if (!used.isEmpty())
 				{
-					ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", used) + ", counted against boss GP", a.outside - before);
+					ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", used) + ", counted against boss GP"
+						+ (a.owed > 0 ? ". You owe your bank " + Money.gp(a.owed) + ": deposit that in coins and press Pay back" : ""), a.outside - before);
 				}
 				for (long[] back : a.returnStash(now))
 				{
@@ -1245,6 +1247,43 @@ public class BossLadderPlugin extends Plugin
 		});
 	}
 
+	void payBack()
+	{
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = active();
+			if (a == null || a.owed <= 0)
+			{
+				return;
+			}
+			long owed = a.owed, paid = a.payBack();
+			if (paid <= 0)
+			{
+				hint = "Deposit " + Money.gp(owed) + " in coins into your bank first, then press Pay back.";
+				chat(hint);
+			}
+			else
+			{
+				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " in coins" + (a.owed > 0 ? ", " + Money.gp(a.owed) + " still owed" : ", nothing owed now"));
+				if (a.owed == 0)
+				{
+					for (Attempt.Flag f : a.flags)
+					{
+						if ("outside".equals(f.kind) && !f.approved)
+						{
+							f.approved = true;
+							f.text += ". Paid back in coins";
+						}
+					}
+				}
+				chat("Paid your bank back " + Money.gp(paid) + ".");
+			}
+			dirty = true;
+			requestSave();
+			refresh();
+		});
+	}
+
 	void setGeAck(boolean ack)
 	{
 		clientThread.invokeLater(() ->
@@ -1499,6 +1538,8 @@ public class BossLadderPlugin extends Plugin
 			{
 				Map<Integer, Long> owned = owned(a);
 				v.total = a.currentTotal(owned, x -> price(a, x));
+				v.owed = a.owed;
+				v.canPay = Math.min(a.owed, a.runCoinsInBank());
 				v.gp = a.gp(owned);
 				v.supplies = a.supplies(v.total);
 				checkMoney(a, v);

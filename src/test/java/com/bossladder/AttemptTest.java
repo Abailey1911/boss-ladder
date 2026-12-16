@@ -251,4 +251,39 @@ public class AttemptTest
 		// nothing more to refund the second time
 		assertTrue(a.returnStash(m(WHIP, 2, ItemID.COINS, 1_000)).isEmpty());
 	}
+
+	/** Supplies taken from the starting bank are owed; banked coins pay it back without moving the totals. */
+	@Test
+	public void payingTheBankBack()
+	{
+		Attempt a = start(m(SHARK, 10, ItemID.COINS, 50_000));
+		a.bank = m(SHARK, 6, ItemID.COINS, 50_000);
+		Map<Integer, Long> owned = m(SHARK, 10, ItemID.COINS, 50_000);
+
+		assertEquals(1, a.useStash(a.bank, P, N).size());
+		assertEquals(4_000, a.owed);
+		long total = a.currentTotal(owned, P);
+		// nothing to pay with yet: the run has no coins in the bank
+		assertEquals(0, a.payBack());
+		// deposit 4k of run coins, then pay
+		a.bank = m(SHARK, 6, ItemID.COINS, 54_000);
+		owned = m(SHARK, 10, ItemID.COINS, 54_000);
+		total = a.currentTotal(owned, P);
+		long gp = a.gp(owned);
+		assertEquals(4_000, a.payBack());
+		assertEquals(0, a.owed);
+		assertEquals(total, a.currentTotal(owned, P));
+		assertEquals(gp, a.gp(owned));
+	}
+
+	/** Untradeables have no price, but taking them from the starting bank is still reported. */
+	@Test
+	public void untradeablesAreReported()
+	{
+		int masori = 27235;
+		Attempt a = start(m(masori, 1));
+		java.util.List<String> used = a.useStash(m(), P, N);
+		assertEquals(1, used.size());
+		assertTrue(used.get(0), used.get(0).contains("no GE price"));
+	}
 }

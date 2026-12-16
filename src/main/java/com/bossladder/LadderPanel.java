@@ -166,6 +166,16 @@ class LadderPanel extends PluginPanel
 			{
 				body.add(row("Outside items", Money.gp(v.outside), RED));
 			}
+			if (v.active && v.owed > 0)
+			{
+				body.add(row("Owed to your bank", Money.gp(v.owed), RED));
+				JButton pay = new JButton(v.canPay > 0 ? "Pay back " + Money.gp(v.canPay) : "Deposit " + Money.gp(v.owed) + " to pay back");
+				pay.setEnabled(v.canPay > 0);
+				pay.setToolTipText("Moves coins you deposited into the starting bank to settle what you took out. The flag is approved once it's all paid.");
+				pay.addActionListener(e -> plugin.payBack());
+				body.add(Box.createVerticalStrut(4));
+				body.add(left(pay));
+			}
 			if (v.active)
 			{
 				JButton skip = new JButton("Skip boss (logged)");

@@ -60,6 +60,9 @@ final class View
 	String title = "";
 	int combat;
 	String kills = "";
+	/** Owed to the starting bank for things taken out, and how much of it the run's banked coins can pay now. */
+	long owed;
+	long canPay;
 	/** A shared rung (the Dagannoth Kings): each boss on its own line, all up at once. */
 	List<BossLine> bossLines = new ArrayList<>();
 
