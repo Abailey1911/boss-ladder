@@ -4,13 +4,17 @@
 import fs from "fs";
 const dir = "src/main/java/com/bossladder/";
 const ladder = fs.readFileSync(dir + "Ladder.java", "utf8");
-const bosses = [...ladder.matchAll(/new Boss\("([^"]+)", \d+, ([A-Za-z.]+),/g)].map(m => ({name: m[1], kind: m[2].replace("Kind.", "")}));
+const bosses = [...ladder.matchAll(/new Boss\("([^"]+)", \d+, ([A-Za-z.]+),.*$/gm)].map(m => {
+  const label = m[0].match(/\.label\("([^"]+)"\)/);
+  return {name: m[1], kind: m[2].replace("Kind.", ""), shown: label ? label[1] : m[1]};
+});
 const section = {S: "bosses", STANDARD: "bosses", GROUP: "bosses", SKILLING: "bosses", W: "bossesWilderness", RAID: "bossesRaids", T: "bossesSlayer", EXTRA: "bossesExtra"};
 const why = {
   "Mimic": "Needs a clue casket", "Hespori": "Needs a grown Hespori seed (65 Farming)", "Skotizo": "Needs a dark totem",
   "Corporeal Beast": "Most ladders skip it", "Phosani's Nightmare": "Most ladders skip it", "Nex": "Group boss", "Zalcano": "Skilling boss",
-  "The Nightmare": "Solo Nightmare counts", "Tombs of Amascut": "Raid level 150 or more (normal or expert). Entry mode doesn't count",
-  "Theatre of Blood: Entry Mode": "Entry mode, the rung before normal Theatre of Blood", "Theatre of Blood": "Normal or hard mode",
+  "The Nightmare": "Solo Nightmare counts", "Tombs of Amascut": "Raid level 150 to 299 (the normal kill count). Entry mode doesn't count",
+  "Tombs of Amascut: Expert Mode": "Raid level 300 or more (the expert kill count)",
+  "Theatre of Blood: Entry Mode": "Entry mode, placed by its monsters' levels (Verzik 425)", "Theatre of Blood": "Normal or hard mode",
   "Chambers of Xeric": "Normal or challenge mode", "Doom of Mokhaiotl": "Placed late: the loot is deep in the delve",
 };
 const kindWhy = {W: "Wilderness boss", T: "Only fought on a Slayer task", EXTRA: "Needs an item first", RAID: "Raid, soloed"};
@@ -21,7 +25,7 @@ let cfg = "", pos = {};
 for (const b of bosses) {
   const sec = section[b.kind]; pos[sec] = (pos[sec] || 0) + 1;
   const desc = why[b.name] || kindWhy[b.kind] || "On the ladder";
-  cfg += `\n\t@ConfigItem(keyName = "${key(b.name)}", name = "${esc(b.name)}", description = "${esc(desc)}", section = ${sec}, position = ${pos[sec]})\n`
+  cfg += `\n\t@ConfigItem(keyName = "${key(b.name)}", name = "${esc(b.shown)}", description = "${esc(desc)}", section = ${sec}, position = ${pos[sec]})\n`
     + `\tdefault boolean ${method(b.name)}()\n\t{\n\t\treturn Ladder.onByDefault("${esc(b.name)}");\n\t}\n`;
 }
 const cp = dir + "BossLadderConfig.java";

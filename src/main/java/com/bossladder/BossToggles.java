@@ -48,6 +48,7 @@ final class BossToggles
 		m.put("Zalcano", c::bossZalcano);
 		m.put("Abyssal Sire", c::bossAbyssalSire);
 		m.put("Royal Titans", c::bossRoyalTitans);
+		m.put("Theatre of Blood: Entry Mode", c::bossTheatreOfBloodEntryMode);
 		m.put("Alchemical Hydra", c::bossAlchemicalHydra);
 		m.put("Vet'ion", c::bossVetion);
 		m.put("Venenatis", c::bossVenenatis);
@@ -71,9 +72,9 @@ final class BossToggles
 		m.put("The Nightmare", c::bossTheNightmare);
 		m.put("Araxxor", c::bossAraxxor);
 		m.put("The Corrupted Gauntlet", c::bossTheCorruptedGauntlet);
+		m.put("Tombs of Amascut: Expert Mode", c::bossTombsOfAmascutExpertMode);
 		m.put("Nex", c::bossNex);
 		m.put("Phosani's Nightmare", c::bossPhosanisNightmare);
-		m.put("Theatre of Blood: Entry Mode", c::bossTheatreOfBloodEntryMode);
 		m.put("Theatre of Blood", c::bossTheatreOfBlood);
 		m.put("Chambers of Xeric", c::bossChambersOfXeric);
 		m.put("Doom of Mokhaiotl", c::bossDoomOfMokhaiotl);

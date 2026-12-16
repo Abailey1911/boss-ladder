@@ -12,8 +12,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * The bosses, in combat-level order (Doom of Mokhaiotl is placed late on purpose). A rung can hold
- * several bosses that share a group, though none do now. Combat levels are from the OSRS Wiki infoboxes; bosses with several fighters use the main
+ * The bosses, in combat-level order (Doom of Mokhaiotl is placed late on purpose). The Dagannoth
+ * Kings are one rung of three bosses, each tracked on its own. Combat levels are from the OSRS Wiki infoboxes; bosses with several fighters use the main
  * one (Barrows: Dharok, Grotesque Guardians: Dusk, Moons of Peril: Blue Moon, Royal Titans: Branda).
  */
 final class Ladder
@@ -32,6 +32,10 @@ final class Ladder
 		final Kind kind;
 		final String group;
 		final Set<String> keys = new LinkedHashSet<>();
+		/** Shown instead of the name, when set ("Tombs of Amascut (150 invocation)"). */
+		String label;
+		/** Loot-event names that can also mean this boss while it's the one being fought (raids share one). */
+		final Set<String> lootKeys = new LinkedHashSet<>();
 
 		Boss(String name, int combat, Kind kind, String group, String... aliases)
 		{
@@ -44,6 +48,26 @@ final class Ladder
 			{
 				keys.add(norm(a));
 			}
+		}
+
+		Boss label(String l)
+		{
+			label = l;
+			return this;
+		}
+
+		Boss loot(String... names)
+		{
+			for (String n : names)
+			{
+				lootKeys.add(norm(n));
+			}
+			return this;
+		}
+
+		String shown()
+		{
+			return label != null ? label : name;
 		}
 	}
 
@@ -68,7 +92,7 @@ final class Ladder
 		String title()
 		{
 			Boss b = bosses.get(0);
-			return b.group != null ? b.group : b.name;
+			return b.group != null ? b.group : b.shown();
 		}
 
 		int combat()
@@ -103,9 +127,9 @@ final class Ladder
 		new Boss("Kraken", 291, T, null, "Cave kraken boss"),
 		new Boss("Thermonuclear Smoke Devil", 301, T, null),
 		new Boss("Spindel", 302, W, null),
-		new Boss("Dagannoth Prime", 303, S, null),
-		new Boss("Dagannoth Rex", 303, S, null),
-		new Boss("Dagannoth Supreme", 303, S, null),
+		new Boss("Dagannoth Prime", 303, S, "Dagannoth Kings"),
+		new Boss("Dagannoth Rex", 303, S, "Dagannoth Kings"),
+		new Boss("Dagannoth Supreme", 303, S, "Dagannoth Kings"),
 		new Boss("Chaos Elemental", 305, W, null),
 		new Boss("Cerberus", 318, T, null),
 		new Boss("Sarachnis", 318, S, null),
@@ -117,12 +141,14 @@ final class Ladder
 		new Boss("Zalcano", 336, Kind.SKILLING, null),
 		new Boss("Abyssal Sire", 350, T, null),
 		new Boss("Royal Titans", 350, S, null, "Royal Titan", "The Royal Titans", "Branda the Fire Queen", "Eldric the Ice King"),
+		// Entry mode monsters are far weaker (Maiden 324, Verzik 425 against 940 and 1040 in normal mode).
+		new Boss("Theatre of Blood: Entry Mode", 425, Kind.RAID, null, "Theatre of Blood Entry Mode").label("Theatre of Blood (entry)").loot("Theatre of Blood"),
 		new Boss("Alchemical Hydra", 426, T, null),
 		new Boss("Vet'ion", 454, W, null, "Vetion"),
 		new Boss("Venenatis", 464, W, null),
 		new Boss("Callisto", 470, W, null),
-		// Raid level 150 or more: the normal kill count (150-299) or expert (300+). Entry mode doesn't count.
-		new Boss("Tombs of Amascut", 544, Kind.RAID, null, "Tombs of Amascut: Expert Mode", "Tombs of Amascut Expert Mode"),
+		// Raid level 150-299 is the normal kill count; entry mode doesn't count. 300+ (expert) is its own rung later.
+		new Boss("Tombs of Amascut", 544, Kind.RAID, null).label("Tombs of Amascut (150 invocation)"),
 		new Boss("Kree'arra", 580, S, null, "Kreearra"),
 		new Boss("Commander Zilyana", 596, S, null),
 		new Boss("General Graardor", 624, S, null),
@@ -141,9 +167,9 @@ final class Ladder
 		new Boss("The Nightmare", 814, S, null, "Nightmare"),
 		new Boss("Araxxor", 890, T, null),
 		new Boss("The Corrupted Gauntlet", 894, S, null, "Corrupted Gauntlet", "Corrupted Hunllef"),
+		new Boss("Tombs of Amascut: Expert Mode", 900, Kind.RAID, null, "Tombs of Amascut Expert Mode").label("Tombs of Amascut (300 invocation)").loot("Tombs of Amascut"),
 		new Boss("Nex", 1001, Kind.GROUP, null),
 		new Boss("Phosani's Nightmare", 1024, S, null),
-		new Boss("Theatre of Blood: Entry Mode", 1040, Kind.RAID, null, "Theatre of Blood Entry Mode"),
 		new Boss("Theatre of Blood", 1040, Kind.RAID, null, "Theatre of Blood: Hard Mode", "Theatre of Blood Hard Mode"),
 		new Boss("Chambers of Xeric", 1043, Kind.RAID, null, "Chambers of Xeric: Challenge Mode", "Chambers of Xeric Challenge Mode"),
 		// Placed late on purpose: its combat level is the first delve, the loot is much deeper.
@@ -255,6 +281,27 @@ final class Ladder
 			n += r.bosses.size();
 		}
 		return n;
+	}
+
+	/**
+	 * The boss on this rung a loot event means: raids of different modes share one loot name, so a loot
+	 * name can mean the rung being fought even when it's another rung's main name. Null if none.
+	 */
+	static Boss lootBoss(Rung r, String name)
+	{
+		if (r == null || name == null)
+		{
+			return null;
+		}
+		String k = norm(name);
+		for (Boss b : r.bosses)
+		{
+			if (b.keys.contains(k) || b.lootKeys.contains(k))
+			{
+				return b;
+			}
+		}
+		return null;
 	}
 
 	/** The rung a kill-count, loot or NPC name belongs to, or null if that boss isn't on this ladder. */

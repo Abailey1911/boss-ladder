@@ -216,11 +216,11 @@ public class AttemptTest
 		a.killsPerBoss = 1;
 		a.rungStartItems = m(SHARK, 20, ItemID.COINS, 100_000);
 		Ladder.Rung first = l.rungs().get(0);
-		a.addDrops(first.index, m(WHIP, 1));
+		a.addDrops(first.index, "Brutus", m(WHIP, 1));
 		a.kills.put(first.bosses.get(0).name, 1);
 		a.finishRung(first, 1_000);
 		// loot that lands while the rung is closing still counts for it
-		a.addDrops(first.index, m(ItemID.COINS, 500));
+		a.addDrops(first.index, "Brutus", m(ItemID.COINS, 500));
 		// ate 6 sharks, kept the whip and the coins
 		Map<Integer, Long> now = m(SHARK, 14, ItemID.COINS, 100_500, WHIP, 1);
 		Attempt.RungResult r = a.closeRung(l, 0, now);
@@ -230,6 +230,25 @@ public class AttemptTest
 		assertEquals(1, r.used.size());
 		// the next boss starts from what you had then
 		assertEquals(14L, (long) a.rungStartItems.get(SHARK));
-		assertTrue(a.rungDrops.isEmpty());
+		assertTrue(a.rungDropsBy.isEmpty());
+		assertEquals(1L, (long) r.dropsBy.get("Brutus").get(WHIP));
+	}
+
+	/** Taking a starting-bank item out is charged; putting it back refunds the charge. */
+	@Test
+	public void puttingItBackRefunds()
+	{
+		Attempt a = start(m(WHIP, 1, ItemID.COINS, 1_000));
+		assertEquals(1, a.useStash(m(ItemID.COINS, 1_000), P, N).size());
+		assertEquals(P.of(WHIP), a.outside);
+		assertTrue(a.returnStash(m(ItemID.COINS, 1_000)).isEmpty());
+		java.util.List<long[]> back = a.returnStash(m(WHIP, 1, ItemID.COINS, 1_000));
+		assertEquals(1, back.size());
+		assertEquals(P.of(WHIP), back.get(0)[2]);
+		assertEquals(0, a.outside);
+		assertEquals(1L, (long) a.stash.get(WHIP));
+		assertTrue(a.taken.isEmpty());
+		// nothing more to refund the second time
+		assertTrue(a.returnStash(m(WHIP, 2, ItemID.COINS, 1_000)).isEmpty());
 	}
 }

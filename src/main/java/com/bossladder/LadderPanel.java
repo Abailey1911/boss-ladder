@@ -338,8 +338,14 @@ class LadderPanel extends PluginPanel
 		{
 			p.add(text(s.loot > 0 ? "Items weren't recorded for this boss." : "No drops.", Color.GRAY));
 		}
+		String group = "";
 		for (View.Item it : s.drops)
 		{
+			if (!it.from.equals(group))
+			{
+				group = it.from;
+				p.add(text(group, Color.WHITE));
+			}
 			String rate = it.rate.isEmpty() ? "" : (it.spoon ? "<font color='#f0a03c'>SPOON " + it.rate + "</font>" : it.rate);
 			p.add(itemRow(it, rate, "+" + Money.gp(it.value), GREEN));
 		}

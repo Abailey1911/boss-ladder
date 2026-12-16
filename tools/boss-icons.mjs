@@ -10,7 +10,7 @@ const icon = {
  "Dagannoth Prime":"Pet dagannoth prime","Dagannoth Rex":"Pet dagannoth rex","Dagannoth Supreme":"Pet dagannoth supreme","Chaos Elemental":"Pet chaos elemental",
  "Cerberus":"Hellpuppy","Sarachnis":"Sraracha","Artio":"Callisto cub","Skotizo":"Skotos","Grotesque Guardians":"Noon","Moons of Peril":"Blood moon helm",
  "Kalphite Queen":"Kalphite princess","Zalcano":"Smolcano","Abyssal Sire":"Abyssal orphan","Royal Titans":"Bran","Alchemical Hydra":"Ikkle hydra",
- "Vet'ion":"Vet'ion jr.","Venenatis":"Venenatis spiderling","Callisto":"Callisto cub","Tombs of Amascut":"Tumeken's guardian","Doom of Mokhaiotl":"Dom",
+ "Vet'ion":"Vet'ion jr.","Venenatis":"Venenatis spiderling","Callisto":"Callisto cub","Tombs of Amascut":"Tumeken's guardian","Tombs of Amascut: Expert Mode":"Tumeken's guardian","Doom of Mokhaiotl":"Dom",
  "Kree'arra":"Pet kree'arra","Commander Zilyana":"Pet zilyana","General Graardor":"Pet general graardor","The Hueycoatl":"Huberte","K'ril Tsutsaroth":"Pet k'ril tsutsaroth",
  "The Gauntlet":"Youngllef","TzTok-Jad":"Tzrek-jad","Zulrah":"Pet snakeling","Vorkath":"Vorki","Phantom Muspah":"Muphin","Duke Sucellus":"Baron","Vardorvis":"Butch",
  "Corporeal Beast":"Pet dark core","The Whisperer":"Wisp","The Leviathan":"Lil'viathan","The Nightmare":"Little nightmare","Araxxor":"Nid",

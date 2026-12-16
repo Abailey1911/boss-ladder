@@ -19,7 +19,7 @@ public class LuckTest
 	@Test
 	public void everyLadderBossHasDataExceptTheKnownGaps()
 	{
-		List<String> gaps = Arrays.asList("Theatre of Blood: Entry Mode", "Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit");
+		List<String> gaps = Arrays.asList("Theatre of Blood: Entry Mode", "Tombs of Amascut: Expert Mode", "Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit");
 		List<String> missing = new ArrayList<>();
 		for (Ladder.Boss b : Ladder.ALL)
 		{
@@ -52,13 +52,13 @@ public class LuckTest
 	}
 
 	@Test
-	public void eachKingHasItsOwnExpectation()
+	public void dagannothKingsRungSumsAllThree()
 	{
 		Ladder l = Ladder.of(Ladder.pick(n -> true));
-		long rex = L.perKill("Dagannoth Rex", ONE);
-		assertTrue(rex > 0);
-		assertEquals(rex, L.rung(l.rungOf("Dagannoth Rex"), 1, ONE));
-		assertEquals(2 * rex, L.rung(l.rungOf("Dagannoth Rex"), 2, ONE));
+		long sum = L.perKill("Dagannoth Prime", ONE) + L.perKill("Dagannoth Rex", ONE) + L.perKill("Dagannoth Supreme", ONE);
+		assertTrue(L.perKill("Dagannoth Rex", ONE) > 0);
+		assertEquals(sum, L.rung(l.rungOf("Dagannoth Rex"), 1, ONE));
+		assertEquals(2 * sum, L.rung(l.rungOf("Dagannoth Rex"), 2, ONE));
 	}
 
 	@Test

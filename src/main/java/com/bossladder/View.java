@@ -34,6 +34,8 @@ final class View
 		long value;
 		String rate = "";
 		boolean spoon;
+		/** Which boss on a shared rung dropped it (the Dagannoth Kings); "" when there's only one. */
+		String from = "";
 	}
 
 	static final class FlagRow

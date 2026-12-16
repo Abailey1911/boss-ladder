@@ -2,6 +2,7 @@ package com.bossladder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.gameval.ItemID;
@@ -43,6 +44,8 @@ final class Attempt
 		/** What it dropped (item -> quantity), and what went down in what you own while fighting it. */
 		Map<Integer, Long> drops = new HashMap<>();
 		Map<Integer, Long> used = new HashMap<>();
+		/** The drops again, by the boss (or "Clue rewards") they came from: the Dagannoth Kings share a rung. */
+		Map<String, Map<Integer, Long>> dropsBy = new LinkedHashMap<>();
 	}
 
 	static final class Flag
@@ -63,6 +66,8 @@ final class Attempt
 	int rung;
 	Map<String, Integer> kills = new HashMap<>();
 	Map<Integer, Long> stash = new HashMap<>();
+	/** Starting-bank items taken out and charged: item -> {quantity still out, cost per item}. */
+	Map<Integer, long[]> taken = new HashMap<>();
 	long outside;
 	long lootTotal;
 	long rungLoot;
@@ -74,8 +79,8 @@ final class Attempt
 	long closingStartTotal;
 	long closingKilledAt;
 	/** Items dropped on the current and closing rungs, and what was owned when each rung started. */
-	Map<Integer, Long> rungDrops = new HashMap<>();
-	Map<Integer, Long> closingDrops = new HashMap<>();
+	Map<String, Map<Integer, Long>> rungDropsBy = new LinkedHashMap<>();
+	Map<String, Map<Integer, Long>> closingDropsBy = new LinkedHashMap<>();
 	Map<Integer, Long> rungStartItems = new HashMap<>();
 	Map<Integer, Long> closingStartItems = new HashMap<>();
 	List<RungResult> results = new ArrayList<>();
@@ -129,8 +134,11 @@ final class Attempt
 			{
 				continue;
 			}
-			long used = e.getValue() - have, cost = used * p.of(e.getKey());
+			long unit = p.of(e.getKey()), used = e.getValue() - have, cost = used * unit;
 			outside += cost;
+			long[] t = taken.computeIfAbsent(e.getKey(), k -> new long[]{0, unit});
+			t[0] += used;
+			t[1] = unit;
 			if (have <= 0)
 			{
 				stash.remove(e.getKey());
@@ -143,6 +151,35 @@ final class Attempt
 			{
 				out.add(used + " x " + names.of(e.getKey()) + " (" + Money.gp(cost) + ")");
 			}
+		}
+		return out;
+	}
+
+	/**
+	 * Items taken from the starting bank and now back in it: they return to the starting bank and their
+	 * charge is refunded. Returns {item, quantity, refund} for each.
+	 */
+	List<long[]> returnStash(Map<Integer, Long> bankNow)
+	{
+		List<long[]> out = new ArrayList<>();
+		for (Map.Entry<Integer, long[]> e : new ArrayList<>(taken.entrySet()))
+		{
+			long[] t = e.getValue();
+			long extra = bankNow.getOrDefault(e.getKey(), 0L) - stash.getOrDefault(e.getKey(), 0L);
+			long back = Math.min(extra, t[0]);
+			if (back <= 0)
+			{
+				continue;
+			}
+			long refund = back * t[1];
+			Money.add(stash, e.getKey(), back);
+			outside -= refund;
+			t[0] -= back;
+			if (t[0] <= 0)
+			{
+				taken.remove(e.getKey());
+			}
+			out.add(new long[]{e.getKey(), back, refund});
 		}
 		return out;
 	}
@@ -237,25 +274,26 @@ final class Attempt
 		closingLoot = rungLoot;
 		closingStartTotal = rungStartTotal;
 		closingKilledAt = now;
-		closingDrops = rungDrops;
+		closingDropsBy = rungDropsBy;
 		closingStartItems = rungStartItems;
-		rungDrops = new HashMap<>();
+		rungDropsBy = new LinkedHashMap<>();
 		rung = r.index + 1;
 		kills.clear();
 		rungLoot = 0;
 	}
 
 	/** Items a ladder boss dropped, credited to its rung (still being fought, closing, or just finished). */
-	void addDrops(int rungIndex, Map<Integer, Long> items)
+	void addDrops(int rungIndex, String boss, Map<Integer, Long> items)
 	{
-		Map<Integer, Long> to = null;
+		Map<String, Map<Integer, Long>> to = null;
+		RungResult done = null;
 		if (rungIndex == closingRung)
 		{
-			to = closingDrops;
+			to = closingDropsBy;
 		}
 		else if (rungIndex == rung)
 		{
-			to = rungDrops;
+			to = rungDropsBy;
 		}
 		else
 		{
@@ -263,7 +301,8 @@ final class Attempt
 			{
 				if (results.get(i).index == rungIndex)
 				{
-					to = results.get(i).drops;
+					done = results.get(i);
+					to = done.dropsBy;
 					// it arrived after the next rung started counting: that rung began with it
 					items.forEach((k, v) -> Money.add(rungStartItems, k, v));
 				}
@@ -271,9 +310,21 @@ final class Attempt
 		}
 		if (to != null)
 		{
-			Map<Integer, Long> t = to;
+			Map<Integer, Long> t = to.computeIfAbsent(boss, x -> new HashMap<>());
 			items.forEach((k, v) -> Money.add(t, k, v));
+			if (done != null)
+			{
+				RungResult d = done;
+				items.forEach((k, v) -> Money.add(d.drops, k, v));
+			}
 		}
+	}
+
+	static Map<Integer, Long> merged(Map<String, Map<Integer, Long>> by)
+	{
+		Map<Integer, Long> out = new HashMap<>();
+		by.values().forEach(m -> m.forEach((k, v) -> Money.add(out, k, v)));
+		return out;
 	}
 
 	/** What went down between the start and now, after adding what dropped: the supplies, item by item. */
@@ -313,13 +364,14 @@ final class Attempt
 		res.killedAt = closingKilledAt;
 		res.loot = closingLoot;
 		res.supplies = closingStartTotal + closingLoot - total;
-		res.drops = closingDrops;
+		res.dropsBy = closingDropsBy;
+		res.drops = merged(closingDropsBy);
 		if (owned != null)
 		{
-			res.used = used(closingStartItems, closingDrops, owned);
+			res.used = used(closingStartItems, res.drops, owned);
 			rungStartItems = new HashMap<>(owned);
 		}
-		closingDrops = new HashMap<>();
+		closingDropsBy = new LinkedHashMap<>();
 		closingStartItems = new HashMap<>();
 		results.add(res);
 		closingRung = -1;

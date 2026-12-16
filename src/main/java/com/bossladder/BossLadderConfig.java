@@ -336,6 +336,12 @@ public interface BossLadderConfig extends Config
 		return Ladder.onByDefault("Royal Titans");
 	}
 
+	@ConfigItem(keyName = "boss_theatre_of_blood_entry_mode", name = "Theatre of Blood (entry)", description = "Entry mode, placed by its monsters' levels (Verzik 425)", section = bossesRaids, position = 1)
+	default boolean bossTheatreOfBloodEntryMode()
+	{
+		return Ladder.onByDefault("Theatre of Blood: Entry Mode");
+	}
+
 	@ConfigItem(keyName = "boss_alchemical_hydra", name = "Alchemical Hydra", description = "Only fought on a Slayer task", section = bossesSlayer, position = 7)
 	default boolean bossAlchemicalHydra()
 	{
@@ -360,7 +366,7 @@ public interface BossLadderConfig extends Config
 		return Ladder.onByDefault("Callisto");
 	}
 
-	@ConfigItem(keyName = "boss_tombs_of_amascut", name = "Tombs of Amascut", description = "Raid level 150 or more (normal or expert). Entry mode doesn't count", section = bossesRaids, position = 1)
+	@ConfigItem(keyName = "boss_tombs_of_amascut", name = "Tombs of Amascut (150 invocation)", description = "Raid level 150 to 299 (the normal kill count). Entry mode doesn't count", section = bossesRaids, position = 2)
 	default boolean bossTombsOfAmascut()
 	{
 		return Ladder.onByDefault("Tombs of Amascut");
@@ -474,6 +480,12 @@ public interface BossLadderConfig extends Config
 		return Ladder.onByDefault("The Corrupted Gauntlet");
 	}
 
+	@ConfigItem(keyName = "boss_tombs_of_amascut_expert_mode", name = "Tombs of Amascut (300 invocation)", description = "Raid level 300 or more (the expert kill count)", section = bossesRaids, position = 3)
+	default boolean bossTombsOfAmascutExpertMode()
+	{
+		return Ladder.onByDefault("Tombs of Amascut: Expert Mode");
+	}
+
 	@ConfigItem(keyName = "boss_nex", name = "Nex", description = "Group boss", section = bosses, position = 36)
 	default boolean bossNex()
 	{
@@ -486,19 +498,13 @@ public interface BossLadderConfig extends Config
 		return Ladder.onByDefault("Phosani's Nightmare");
 	}
 
-	@ConfigItem(keyName = "boss_theatre_of_blood_entry_mode", name = "Theatre of Blood: Entry Mode", description = "Entry mode, the rung before normal Theatre of Blood", section = bossesRaids, position = 2)
-	default boolean bossTheatreOfBloodEntryMode()
-	{
-		return Ladder.onByDefault("Theatre of Blood: Entry Mode");
-	}
-
-	@ConfigItem(keyName = "boss_theatre_of_blood", name = "Theatre of Blood", description = "Normal or hard mode", section = bossesRaids, position = 3)
+	@ConfigItem(keyName = "boss_theatre_of_blood", name = "Theatre of Blood", description = "Normal or hard mode", section = bossesRaids, position = 4)
 	default boolean bossTheatreOfBlood()
 	{
 		return Ladder.onByDefault("Theatre of Blood");
 	}
 
-	@ConfigItem(keyName = "boss_chambers_of_xeric", name = "Chambers of Xeric", description = "Normal or challenge mode", section = bossesRaids, position = 4)
+	@ConfigItem(keyName = "boss_chambers_of_xeric", name = "Chambers of Xeric", description = "Normal or challenge mode", section = bossesRaids, position = 5)
 	default boolean bossChambersOfXeric()
 	{
 		return Ladder.onByDefault("Chambers of Xeric");
