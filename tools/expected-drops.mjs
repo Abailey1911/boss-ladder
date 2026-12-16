@@ -60,13 +60,13 @@ const latest = (await (await fetch("https://prices.runescape.wiki/api/v1/osrs/la
 const idOf = {}; mapping.forEach(m => { idOf[m.name.toLowerCase()] = m.id; });
 idOf["coins"] = 995;
 const priceOf = id => id === 995 ? 1 : (latest[id] ? ((latest[id].high || latest[id].low || 0) + (latest[id].low || latest[id].high || 0)) / 2 : 0);
-const out = {}, report = {};
+const out = {}, report = {}, chances = {};
 for (const [boss, page] of Object.entries(pages)) {
   const t = await wikitext(page);
   const toks = templates(t).filter(x => /^\{\{(DropsTableHead|DropsLine|DropsLineReward)\s*\|/.test(x) || /^\{\{DropsTableHead\s*\}\}/.test(x));
   const versions = [...new Set(toks.filter(x => x.startsWith("{{DropsTableHead")).map(x => params(x).dropversion || ""))];
   let ver = prefer[boss] ? versions.find(v => prefer[boss].test(v)) : undefined; if (ver === undefined) ver = versions.find(v => v) || "";
-  let cur = "", ev = 0, lines = {}, skipped = 0;
+  let cur = "", ev = 0, lines = {}, chance = {}, skipped = 0;
   for (const tok of toks) {
     const p = params(tok);
     if (tok.startsWith("{{DropsTableHead")) { cur = p.dropversion || ""; continue; }
@@ -77,13 +77,16 @@ for (const [boss, page] of Object.entries(pages)) {
     const id = idOf[name]; if (!id) continue;   // untradeable or unknown: worth nothing to the totals anyway
     const e = r * qty(p.quantity) * (Number(p.rolls) || 1);
     lines[id] = (lines[id] || 0) + e; ev += e * priceOf(id);
+    chance[id] = Math.min(1, (chance[id] || 0) + r * (Number(p.rolls) || 1));
   }
   out[boss] = Object.entries(lines).map(([id, e]) => [Number(id), Math.round(e * 1e6) / 1e6]).filter(x => x[1] > 0);
+  chances[boss] = Object.entries(chance).filter(([id]) => Number(id) !== 995).map(([id, c]) => [Number(id), Number(c.toPrecision(4))]);
   report[boss] = {ev: Math.round(ev), lines: out[boss].length, ver, skipped, total: toks.length};
 }
-for (const b of ["Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit"]) { out[b] = []; report[b].ev = 0; report[b].note = "no estimate"; }
+for (const b of ["Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit"]) { out[b] = []; chances[b] = []; report[b].ev = 0; report[b].note = "no estimate"; }
 report["Theatre of Blood"] = {ev: 360632, note: "wiki Average drop value (Monumental chest)"};
 const items = {}; for (const [b, v] of Object.entries(out)) { if (v.length) items[b] = v; }
-fs.writeFileSync(process.argv[2], JSON.stringify({note: "Expected drops per kill (item id, average quantity), from OSRS Wiki drop tables on " + new Date().toISOString().slice(0, 10) + ". Bosses missing here (points-based raid chests, Jad, Zuk, Sol) are left out of the luck meter.", items, fixed: {"Theatre of Blood": 360632}}));
+const rates = {}; for (const [b, v] of Object.entries(chances)) { if (v.length) rates[b] = v; }
+fs.writeFileSync(process.argv[2], JSON.stringify({note: "Expected drops per kill (item id, average quantity) and the chance of each item per kill (rates), from OSRS Wiki drop tables on " + new Date().toISOString().slice(0, 10) + ". Bosses missing here (points-based raid chests, Jad, Zuk, Sol) are left out of the luck meter.", items, rates, fixed: {"Theatre of Blood": 360632}}));
 fs.writeFileSync(process.argv[3], JSON.stringify(report, null, 1));
 for (const [b, r] of Object.entries(report)) console.log(b.padEnd(26), String(r.ev).padStart(10), String(r.lines).padStart(4), "/", String(r.total).padEnd(4), r.ver, r.skipped ? "(no rate: " + r.skipped + ")" : "");

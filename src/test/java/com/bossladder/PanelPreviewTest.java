@@ -53,7 +53,13 @@ public class PanelPreviewTest
 		v.luckExpected = 100_000;
 		v.splits.add(split("#1", "Brutus", "6:10", 12_300, 2_000, "140%"));
 		v.splits.add(split("#2", "Obor", "14:52", 4_100, 9_800, "60%"));
-		v.splits.add(split("#3", "Barrows", "31:05", 210_000, 30_100, "91%"));
+		View.Split barrows = split("#3", "Barrows", "31:05", 210_000, 30_100, "91%");
+		barrows.drops.add(item(4716, "Dharok's helm", 1, 150_000, "1/392", true));
+		barrows.drops.add(item(560, "Death rune", 120, 24_000, "1/7.1", false));
+		barrows.drops.add(item(995, "Coins", 36_000, 36_000, "", false));
+		barrows.used.add(item(2434, "Prayer potion(4)", 3, 27_000, "", false));
+		barrows.used.add(item(385, "Shark", 4, 3_100, "", false));
+		v.splits.add(barrows);
 		v.openFlags = 1;
 		View.FlagRow f = new View.FlagRow();
 		f.text = "Started with items outside the bank (inventory 0, worn 0): 0 counted against boss GP";
@@ -67,7 +73,8 @@ public class PanelPreviewTest
 		{
 			LadderPanel p = new LadderPanel(null, null);
 			p.update(v);
-			open(p, "▸ Log");
+			open(p, "▸ Log & flags");
+			clickBoss(p, "#3");
 			p.setSize(new Dimension(242, Math.max(500, p.getPreferredSize().height)));
 			layout(p);
 			img[0] = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -91,6 +98,46 @@ public class PanelPreviewTest
 		s.net = loot - supplies;
 		s.luck = luck;
 		return s;
+	}
+
+	private static View.Item item(int id, String name, long qty, long value, String rate, boolean spoon)
+	{
+		View.Item it = new View.Item();
+		it.id = id;
+		it.name = name;
+		it.qty = qty;
+		it.value = value;
+		it.rate = rate;
+		it.spoon = spoon;
+		return it;
+	}
+
+	/** Clicks the boss row whose name starts with this number. */
+	private static boolean clickBoss(Container c, String number)
+	{
+		for (Component k : c.getComponents())
+		{
+			if (k instanceof javax.swing.JPanel && "Click for the drops and supplies".equals(((javax.swing.JPanel) k).getToolTipText()))
+			{
+				for (Component in : ((Container) k).getComponents())
+				{
+					if (in instanceof javax.swing.JLabel && ((javax.swing.JLabel) in).getText().contains(number + " "))
+					{
+						java.awt.event.MouseEvent e = new java.awt.event.MouseEvent(k, java.awt.event.MouseEvent.MOUSE_CLICKED, 0, 0, 1, 1, 1, false);
+						for (java.awt.event.MouseListener l : k.getMouseListeners())
+						{
+							l.mouseClicked(e);
+						}
+						return true;
+					}
+				}
+			}
+			if (k instanceof Container && clickBoss((Container) k, number))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void open(Container c, String prefix)

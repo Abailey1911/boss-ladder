@@ -14,6 +14,13 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
+import java.awt.Cursor;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.HashSet;
+import java.util.Set;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
@@ -31,8 +38,12 @@ class LadderPanel extends PluginPanel
 	private final JButton start = new JButton("Start attempt");
 	private final JButton end = new JButton("End attempt");
 	private final ItemManager itemManager;
-	private boolean flagsOpen;
-	private boolean logOpen;
+	/** The Log & flags section: open or not, which tab, and how far the log is scrolled. */
+	private boolean bottomOpen;
+	private boolean flagsTab;
+	private int logScroll;
+	/** Boss rows opened to show their breakdown, by number ("#4"). */
+	private final Set<String> openBosses = new HashSet<>();
 	private View last = new View();
 
 	LadderPanel(BossLadderPlugin plugin, ItemManager itemManager)
@@ -157,7 +168,12 @@ class LadderPanel extends PluginPanel
 				body.add(heading("Bosses done" + (v.pb.isEmpty() ? "" : " · " + v.pb)));
 				for (int i = v.splits.size() - 1; i >= 0; i--)
 				{
-					body.add(bossRow(v.splits.get(i)));
+					View.Split sp = v.splits.get(i);
+					body.add(bossRow(sp));
+					if (openBosses.contains(sp.number))
+					{
+						body.add(breakdown(sp));
+					}
 					body.add(Box.createVerticalStrut(2));
 				}
 			}
@@ -199,37 +215,64 @@ class LadderPanel extends PluginPanel
 			body.add(Box.createVerticalStrut(10));
 			body.add(left(reset));
 		}
-		if (v.hasAttempt && !v.flags.isEmpty())
+		if (v.hasAttempt && (!v.recent.isEmpty() || !v.flags.isEmpty()))
 		{
-			body.add(toggle("Flags: " + v.openFlags + " open, " + (v.flags.size() - v.openFlags) + " approved", flagsOpen,
-				v.openFlags > 0 ? new Color(240, 160, 60) : Color.LIGHT_GRAY, () -> flagsOpen = !flagsOpen));
-			if (flagsOpen)
+			body.add(toggle("Log & flags" + (v.openFlags > 0 ? " · " + v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") + " to check" : ""), bottomOpen,
+				v.openFlags > 0 ? new Color(240, 160, 60) : Color.LIGHT_GRAY, () -> bottomOpen = !bottomOpen));
+			if (bottomOpen)
 			{
-				for (View.FlagRow f : v.flags)
+				JPanel tabs = new JPanel(new GridLayout(1, 2, 4, 0));
+				tabs.setAlignmentX(Component.LEFT_ALIGNMENT);
+				tabs.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, 30));
+				tabs.add(tab("Log (" + v.recent.size() + ")", !flagsTab, () -> flagsTab = false));
+				tabs.add(tab("Flags (" + v.openFlags + "/" + v.flags.size() + ")", flagsTab, () -> flagsTab = true));
+				body.add(tabs);
+				body.add(Box.createVerticalStrut(4));
+				if (flagsTab)
 				{
-					JPanel p = new JPanel(new BorderLayout(4, 0));
-					p.setAlignmentX(Component.LEFT_ALIGNMENT);
-					p.add(text("<html>" + esc(f.text) + "</html>", f.approved ? Color.GRAY : new Color(240, 160, 60)), BorderLayout.CENTER);
-					if (!f.approved && v.active)
+					if (v.flags.isEmpty())
 					{
-						JButton ok = new JButton("OK");
-						ok.setToolTipText("Approve: it was allowed (the approval is logged)");
-						ok.addActionListener(e -> plugin.approveFlag(f.index));
-						p.add(ok, BorderLayout.EAST);
+						body.add(text("No flags this attempt.", Color.GRAY));
 					}
-					body.add(p);
+					for (View.FlagRow f : v.flags)
+					{
+						JPanel p = new JPanel(new BorderLayout(4, 0));
+						p.setAlignmentX(Component.LEFT_ALIGNMENT);
+						p.add(text("<html><body style='width:" + (!f.approved && v.active ? 120 : 160) + "px'>" + esc(f.text) + "</body></html>",
+							f.approved ? Color.GRAY : new Color(240, 160, 60)), BorderLayout.CENTER);
+						if (!f.approved && v.active)
+						{
+							JButton ok = new JButton("OK");
+							ok.setToolTipText("Approve: it was allowed (the approval is logged)");
+							ok.addActionListener(e -> plugin.approveFlag(f.index));
+							p.add(ok, BorderLayout.EAST);
+						}
+						p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
+						body.add(p);
+						body.add(Box.createVerticalStrut(4));
+					}
 				}
-			}
-		}
-		if (v.hasAttempt && !v.recent.isEmpty())
-		{
-			body.add(toggle("Log: last " + v.recent.size() + " lines", logOpen, Color.LIGHT_GRAY, () -> logOpen = !logOpen));
-			if (logOpen)
-			{
-				for (String line : v.recent)
+				else
 				{
-					body.add(logLine(line));
-					body.add(Box.createVerticalStrut(3));
+					JPanel lines = new JPanel();
+					lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
+					for (String line : v.recent)
+					{
+						lines.add(logLine(line));
+						lines.add(Box.createVerticalStrut(3));
+					}
+					JScrollPane sp = new JScrollPane(lines, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+					sp.setBorder(BorderFactory.createEmptyBorder());
+					sp.getVerticalScrollBar().setUnitIncrement(16);
+					sp.setAlignmentX(Component.LEFT_ALIGNMENT);
+					int h = Math.min(280, lines.getPreferredSize().height + 4);
+					sp.setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH - 16, h));
+					sp.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, h));
+					// a rebuild (a new log line) keeps the place you scrolled to
+					int keep = logScroll;
+					SwingUtilities.invokeLater(() -> sp.getVerticalScrollBar().setValue(keep));
+					sp.getVerticalScrollBar().addAdjustmentListener(e -> logScroll = e.getValue());
+					body.add(sp);
 				}
 			}
 		}
@@ -265,8 +308,92 @@ class LadderPanel extends PluginPanel
 		net.setForeground(s.net >= 0 ? GREEN : RED);
 		row.add(net, BorderLayout.EAST);
 
-		row.setToolTipText("Loot " + Money.gp(s.loot) + ", supplies " + Money.gp(s.supplies) + " → " + (s.net > 0 ? "+" : "") + Money.gp(s.net));
+		row.setToolTipText("Click for the drops and supplies");
+		row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		row.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				if (!openBosses.remove(s.number))
+				{
+					openBosses.add(s.number);
+				}
+				update(last);
+			}
+		});
 		return row;
+	}
+
+	/** Under an opened boss row: each drop with its picture, value and drop rate, then the supplies. */
+	private JPanel breakdown(View.Split s)
+	{
+		JPanel p = new JPanel();
+		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+		p.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		p.setBorder(BorderFactory.createEmptyBorder(4, 6, 6, 8));
+		p.setAlignmentX(Component.LEFT_ALIGNMENT);
+		p.add(text("<html><b>Loot " + Money.gp(s.loot) + "</b>" + (s.luck.isEmpty() ? "" : " · luck " + s.luck) + "</html>", GOLD));
+		if (s.drops.isEmpty())
+		{
+			p.add(text(s.loot > 0 ? "Items weren't recorded for this boss." : "No drops.", Color.GRAY));
+		}
+		for (View.Item it : s.drops)
+		{
+			String rate = it.rate.isEmpty() ? "" : (it.spoon ? "<font color='#f0a03c'>SPOON " + it.rate + "</font>" : it.rate);
+			p.add(itemRow(it, rate, "+" + Money.gp(it.value), GREEN));
+		}
+		p.add(Box.createVerticalStrut(4));
+		p.add(text("<html><b>Supplies " + Money.gp(s.supplies) + "</b></html>", GOLD));
+		for (View.Item it : s.used)
+		{
+			p.add(itemRow(it, "", "-" + Money.gp(it.value), RED));
+		}
+		if (s.other != 0 && !s.used.isEmpty())
+		{
+			p.add(text("<html><body style='width:170px'>" + (s.other > 0 ? "Other costs" : "Other gains") + " (GE trades, price moves): "
+				+ Money.gp(Math.abs(s.other)) + "</body></html>", Color.GRAY));
+		}
+		p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
+		return p;
+	}
+
+	private JPanel itemRow(View.Item it, String rate, String value, Color valueColor)
+	{
+		JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		JLabel icon = new JLabel();
+		icon.setPreferredSize(new Dimension(36, 32));
+		if (itemManager != null)
+		{
+			itemManager.getImage(it.id, (int) Math.min(Integer.MAX_VALUE, it.qty), it.qty > 1).addTo(icon);
+		}
+		row.add(icon, BorderLayout.WEST);
+		JLabel name = new JLabel("<html><body style='width:100px'><font color='#ffffff'>" + (it.qty > 1 ? (it.qty >= 10_000 ? Money.gp(it.qty) : String.valueOf(it.qty)) + " x " : "") + esc(it.name) + "</font>"
+			+ (rate.isEmpty() ? "" : "<br><font color='#999999'>" + rate + "</font>") + "</body></html>");
+		name.setFont(FontManager.getRunescapeSmallFont());
+		row.add(name, BorderLayout.CENTER);
+		JLabel v = new JLabel(value);
+		v.setFont(FontManager.getRunescapeSmallFont());
+		v.setForeground(valueColor);
+		row.add(v, BorderLayout.EAST);
+		row.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, Math.max(34, row.getPreferredSize().height)));
+		return row;
+	}
+
+	/** One of the two tabs under Log & flags. */
+	private JButton tab(String label, boolean selected, Runnable pick)
+	{
+		JButton b = new JButton(label);
+		b.setFont(selected ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont());
+		b.setForeground(selected ? Color.WHITE : Color.GRAY);
+		b.addActionListener(e ->
+		{
+			pick.run();
+			update(last);
+		});
+		return b;
 	}
 
 	/** One log entry: a bullet, then the text wrapping beside it so each entry reads as its own block. */

@@ -20,15 +20,58 @@ final class Luck
 	{
 		Map<String, double[][]> items;
 		Map<String, Long> fixed;
+		/** Boss -> [item id, chance of that item per kill]. */
+		Map<String, double[][]> rates;
 	}
 
 	private final Map<String, double[][]> items;
 	private final Map<String, Long> fixed;
+	private final Map<String, Map<Integer, Double>> chances = new java.util.HashMap<>();
 
 	Luck(Data d)
 	{
 		items = d == null || d.items == null ? Collections.emptyMap() : d.items;
 		fixed = d == null || d.fixed == null ? Collections.emptyMap() : d.fixed;
+		if (d != null && d.rates != null)
+		{
+			d.rates.forEach((boss, rows) ->
+			{
+				Map<Integer, Double> m = new java.util.HashMap<>();
+				for (double[] row : rows)
+				{
+					m.put((int) row[0], row[1]);
+				}
+				chances.put(boss, m);
+			});
+		}
+	}
+
+	/** The chance per kill of this boss dropping this item (0 when not on its table, or untradeable). */
+	double chance(String boss, int itemId)
+	{
+		Map<Integer, Double> m = chances.get(boss);
+		return m == null ? 0 : m.getOrDefault(itemId, 0d);
+	}
+
+	/** "1/5,000", "1/2.5" or "always"; "" when unknown. */
+	static String rate(double chance)
+	{
+		if (chance <= 0)
+		{
+			return "";
+		}
+		if (chance >= 0.999)
+		{
+			return "always";
+		}
+		double n = 1 / chance;
+		return "1/" + (n < 10 ? String.format(java.util.Locale.ROOT, "%.1f", n).replace(".0", "") : String.format(java.util.Locale.ROOT, "%,d", Math.round(n)));
+	}
+
+	/** A drop rare enough to call a spoon: 1 in 100 kills or rarer. */
+	static boolean spoon(double chance)
+	{
+		return chance > 0 && chance <= 0.01;
 	}
 
 	static Luck load(Gson gson)

@@ -20,6 +20,20 @@ final class View
 		int icon;
 		/** Loot minus supplies: what the boss was worth. */
 		long net;
+		/** Drops and supplies item by item (biggest first), and what the items don't explain (GE trades, prices). */
+		List<Item> drops = new ArrayList<>();
+		List<Item> used = new ArrayList<>();
+		long other;
+	}
+
+	static final class Item
+	{
+		int id;
+		String name;
+		long qty;
+		long value;
+		String rate = "";
+		boolean spoon;
 	}
 
 	static final class FlagRow

@@ -11,7 +11,7 @@ public class LadderTest
 {
 	private static Ladder all()
 	{
-		return Ladder.of(Ladder.pick(true, true, false, false, true));
+		return Ladder.of(Ladder.pick(n -> true));
 	}
 
 	@Test
@@ -21,37 +21,59 @@ public class LadderTest
 		int prev = 0;
 		for (Ladder.Rung r : l.rungs())
 		{
-			assertTrue(r.title() + " out of order", r.combat() >= prev);
-			prev = r.combat();
+			// Doom of Mokhaiotl is placed late on purpose
+			if (!r.title().equals("Doom of Mokhaiotl"))
+			{
+				assertTrue(r.title() + " out of order", r.combat() >= prev);
+				prev = r.combat();
+			}
 		}
+		List<String> names = Ladder.pick(n -> true);
+		assertTrue(names.indexOf("Doom of Mokhaiotl") > names.indexOf("Chambers of Xeric"));
+		assertTrue(names.indexOf("Theatre of Blood: Entry Mode") == names.indexOf("Theatre of Blood") - 1);
 		assertEquals("Brutus", l.rungs().get(0).title());
 		assertEquals("Sol Heredit", l.rungs().get(l.rungs().size() - 1).title());
 	}
 
 	@Test
-	public void dagannothKingsAreOneRung()
+	public void dagannothKingsAreThreeRungs()
 	{
 		Ladder l = all();
-		Ladder.Rung dks = l.rungOf("Dagannoth Rex");
-		assertEquals("Dagannoth Kings", dks.title());
-		assertEquals(3, dks.bosses.size());
-		assertEquals(dks, l.rungOf("Dagannoth Supreme"));
-		assertTrue(dks.number().matches("#\\d+-\\d+"));
-		int last = l.rungs().get(l.rungs().size() - 1).firstNumber;
-		assertEquals(l.bossCount(), last);
+		Ladder.Rung rex = l.rungOf("Dagannoth Rex");
+		assertEquals("Dagannoth Rex", rex.title());
+		assertEquals(1, rex.bosses.size());
+		assertTrue(rex != l.rungOf("Dagannoth Supreme"));
+		assertEquals(rex.index + 1, l.rungOf("Dagannoth Supreme").index);
+		assertEquals(l.bossCount(), l.rungs().size());
 	}
 
 	@Test
-	public void togglesDropBosses()
+	public void defaultsAndToggles()
 	{
-		List<String> none = Ladder.pick(false, false, false, false, false);
-		assertFalse(none.contains("Callisto"));
-		assertFalse(none.contains("Chambers of Xeric"));
-		assertFalse(none.contains("Nex"));
-		assertFalse(none.contains("Zalcano"));
-		assertFalse(none.contains("Cerberus"));
-		assertTrue(none.contains("Vorkath"));
-		assertTrue(Ladder.pick(true, true, true, true, true).contains("Nex"));
+		List<String> def = Ladder.pick(Ladder::onByDefault);
+		for (String off : new String[]{"Mimic", "Hespori", "Skotizo", "Shellbane Gryphon", "Kraken", "Cerberus", "Grotesque Guardians",
+			"Abyssal Sire", "Alchemical Hydra", "Araxxor", "Corporeal Beast", "Phosani's Nightmare", "Nex", "Zalcano"})
+		{
+			assertFalse(off, def.contains(off));
+		}
+		for (String on : new String[]{"Obor", "Callisto", "Tombs of Amascut", "Theatre of Blood: Entry Mode", "Theatre of Blood",
+			"Chambers of Xeric", "The Nightmare", "Doom of Mokhaiotl", "Dagannoth Prime", "Vorkath"})
+		{
+			assertTrue(on, def.contains(on));
+		}
+		assertFalse(Ladder.pick(n -> !n.equals("Vorkath")).contains("Vorkath"));
+	}
+
+	@Test
+	public void everyBossHasASetting()
+	{
+		java.util.Map<String, java.util.function.BooleanSupplier> t = BossToggles.of((BossLadderConfig) java.lang.reflect.Proxy.newProxyInstance(
+			BossLadderConfig.class.getClassLoader(), new Class<?>[]{BossLadderConfig.class}, (proxy, m, args) -> false));
+		for (Ladder.Boss b : Ladder.ALL)
+		{
+			assertTrue(b.name, t.containsKey(b.name));
+		}
+		assertEquals(Ladder.ALL.size(), t.size());
 	}
 
 	@Test
@@ -64,7 +86,10 @@ public class LadderTest
 		assertEquals("Tombs of Amascut", l.bossOf("Tombs of Amascut: Expert Mode").name);
 		assertEquals("Royal Titans", l.bossOf("Branda the Fire Queen").name);
 		assertNull(l.bossOf("Goblin"));
-		assertNull(Ladder.of(Ladder.pick(false, true, false, false, true)).bossOf("Callisto"));
+		assertNull(Ladder.of(Ladder.pick(n -> !n.equals("Callisto"))).bossOf("Callisto"));
+		assertNull(l.bossOf("Tombs of Amascut: Entry Mode"));
+		assertEquals("Theatre of Blood: Entry Mode", l.bossOf("Theatre of Blood: Entry Mode").name);
+		assertEquals("Theatre of Blood", l.bossOf("Theatre of Blood: Hard Mode").name);
 	}
 
 	@Test
@@ -78,7 +103,8 @@ public class LadderTest
 		assertEquals("Tombs of Amascut: Entry Mode", Money.killCountBoss("Your completed Tombs of Amascut: Entry Mode count is: 2."));
 		assertEquals("TzTok-Jad", Money.killCountBoss("Your TzTok-Jad kill count is: 1."));
 		Ladder l = all();
-		for (String m : new String[]{"Vorkath", "Chambers of Xeric", "Barrows", "Gauntlet", "Lunar", "Tombs of Amascut: Entry Mode", "TzTok-Jad"})
+		assertNull("entry ToA is below raid level 150", l.bossOf("Tombs of Amascut: Entry Mode"));
+		for (String m : new String[]{"Vorkath", "Chambers of Xeric", "Barrows", "Gauntlet", "Lunar", "Tombs of Amascut", "TzTok-Jad"})
 		{
 			assertTrue(m, l.bossOf(m) != null);
 		}
@@ -97,17 +123,5 @@ public class LadderTest
 		assertEquals("-5.7k", Money.gp(-5_700));
 		assertEquals("4.2k", Money.gp(4_200));
 		assertEquals("1k", Money.gp(1_000));
-	}
-
-	/** Bosses that need something first (a casket, a grown seed, a Slayer task) are not on the default ladder. */
-	@Test
-	public void defaultLadderLeavesOutBossesThatNeedSomethingFirst()
-	{
-		java.util.List<String> names = Ladder.pick(true, true, false, false, false);
-		for (String n : new String[]{"Mimic", "Hespori", "Shellbane Gryphon", "Kraken", "Cerberus"})
-		{
-			assertTrue(n, !names.contains(n));
-		}
-		assertTrue(names.contains("Obor"));
 	}
 }

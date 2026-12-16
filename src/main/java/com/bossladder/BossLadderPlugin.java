@@ -785,11 +785,13 @@ public class BossLadderPlugin extends Plugin
 		}
 		long value = 0;
 		List<String> lines = new ArrayList<>();
+		Map<Integer, Long> got = new HashMap<>();
 		for (ItemStack s : items)
 		{
 			int id = itemManager.canonicalize(s.getId());
 			long v = price(a, id) * s.getQuantity();
 			value += v;
+			Money.add(got, id, s.getQuantity());
 			lines.add((s.getQuantity() > 1 ? s.getQuantity() + " x " : "") + name(id) + (v > 0 ? " (" + Money.gp(v) + ")" : ""));
 			Matcher m = CLUE.matcher(name(id));
 			if (m.find())
@@ -803,15 +805,18 @@ public class BossLadderPlugin extends Plugin
 		{
 			a.closingLoot += value;
 			a.lootTotal += value;
+			a.addDrops(r.index, got);
 		}
 		else if (r.index == a.rung)
 		{
 			a.rungLoot += value;
 			a.lootTotal += value;
+			a.addDrops(r.index, got);
 		}
 		else if (r.index < a.rung && a.lateLoot(r.index, value, now))
 		{
 			what += " (late chest)";
+			a.addDrops(r.index, got);
 		}
 		else
 		{
@@ -849,6 +854,12 @@ public class BossLadderPlugin extends Plugin
 			return;
 		}
 		a.clues.put(tier, have - 1);
+		Map<Integer, Long> clueItems = new HashMap<>();
+		for (ItemStack s : items)
+		{
+			Money.add(clueItems, itemManager.canonicalize(s.getId()), s.getQuantity());
+		}
+		a.addDrops(a.closingRung >= 0 ? a.closingRung : a.rung, clueItems);
 		if (a.closingRung >= 0)
 		{
 			a.closingLoot += value;
@@ -884,7 +895,7 @@ public class BossLadderPlugin extends Plugin
 		int idx = a.closingRung;
 		Map<Integer, Long> owned = owned(a);
 		long total = a.currentTotal(owned, x -> price(a, x));
-		Attempt.RungResult res = a.closeRung(ladder, total);
+		Attempt.RungResult res = a.closeRung(ladder, total, owned);
 		if (res != null && counts && luck != null && idx >= 0)
 		{
 			res.expected = luck.rung(ladder.rungs().get(idx), a.killsPerBoss, x -> evPrice(a, x));
@@ -968,7 +979,8 @@ public class BossLadderPlugin extends Plugin
 		}
 		if (a.closingRung >= 0)
 		{
-			a.closeRung(ladder, a.currentTotal(owned(a), x -> price(a, x)));
+			Map<Integer, Long> ownedNow = owned(a);
+			a.closeRung(ladder, a.currentTotal(ownedNow, x -> price(a, x)), ownedNow);
 		}
 		a.endedAt = System.currentTimeMillis();
 		a.endReason = reason;
@@ -1035,7 +1047,8 @@ public class BossLadderPlugin extends Plugin
 			Attempt a = new Attempt();
 			a.number = state.nextAttempt++;
 			a.startedAt = System.currentTimeMillis();
-			a.ladder = Ladder.pick(config.wilderness(), config.raids(), config.groupBosses(), config.skillingBosses(), config.slayerBosses());
+			Map<String, java.util.function.BooleanSupplier> toggles = BossToggles.of(config);
+			a.ladder = Ladder.pick(n -> toggles.containsKey(n) ? toggles.get(n).getAsBoolean() : Ladder.onByDefault(n));
 			a.killsPerBoss = config.killsPerBoss();
 			a.bank = canon(bankNow);
 			a.stash = new HashMap<>(a.bank);
@@ -1065,10 +1078,23 @@ public class BossLadderPlugin extends Plugin
 			long carriedValue = Attempt.value(carried, x -> price(a, x));
 			long invValue = Attempt.value(inv, x -> price(a, x)), wornValue = Attempt.value(worn, x -> price(a, x));
 			a.outside = carriedValue;
-			a.rungStartTotal = a.currentTotal(owned(a), x -> price(a, x));
+			Map<Integer, Long> ownedAtStart = owned(a);
+			a.rungStartTotal = a.currentTotal(ownedAtStart, x -> price(a, x));
+			a.rungStartItems = new HashMap<>(ownedAtStart);
 			a.rungStartedAt = a.startedAt;
-			String rules = a.killsPerBoss + " kill(s) per boss; " + ladder.bossCount() + " bosses; wilderness " + onOff(config.wilderness())
-				+ ", raids " + onOff(config.raids()) + ", slayer-task bosses " + onOff(config.slayerBosses()) + ", group bosses " + onOff(config.groupBosses())
+			List<String> turnedOn = new ArrayList<>(), turnedOff = new ArrayList<>();
+			for (Ladder.Boss b : Ladder.ALL)
+			{
+				boolean on = a.ladder.contains(b.name);
+				if (on != Ladder.onByDefault(b.name))
+				{
+					(on ? turnedOn : turnedOff).add(b.name);
+				}
+			}
+			String rules = a.killsPerBoss + " kill(s) per boss; " + ladder.bossCount() + " bosses"
+				+ (turnedOn.isEmpty() && turnedOff.isEmpty() ? " (the default list)" : "")
+				+ (turnedOn.isEmpty() ? "" : "; added " + String.join(", ", turnedOn))
+				+ (turnedOff.isEmpty() ? "" : "; left out " + String.join(", ", turnedOff))
 				+ "; PvM death ends " + onOff(config.pvmDeathEnds()) + ", PK death ends " + onOff(config.pkDeathEnds()) + ", safe deaths end " + onOff(config.safeDeathsEnd());
 			log(a, "START", "Attempt #" + a.number + " started. Rules: " + rules + ". Starting bank: " + a.stash.size() + " items, not counted.");
 			if (!leftUp.isEmpty())
@@ -1240,8 +1266,11 @@ public class BossLadderPlugin extends Plugin
 		int n = a.number;
 		LadderStore s = store;
 		io.submit(() -> s.appendLog(n, line));
-		a.recent.add(0, text);
-		while (a.recent.size() > 40)
+		if (!"SHOT".equals(type))
+		{
+			a.recent.add(0, text);
+		}
+		while (a.recent.size() > 500)
 		{
 			a.recent.remove(a.recent.size() - 1);
 		}
@@ -1315,6 +1344,18 @@ public class BossLadderPlugin extends Plugin
 	{
 		chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.GAMEMESSAGE)
 			.runeLiteFormattedMessage("<col=e0b84a>Boss Ladder:</col> " + text).build());
+	}
+
+	private View.Item item(Attempt a, int id, long qty, double chance)
+	{
+		View.Item it = new View.Item();
+		it.id = id;
+		it.name = name(id);
+		it.qty = qty;
+		it.value = price(a, id) * qty;
+		it.rate = Luck.rate(chance);
+		it.spoon = Luck.spoon(chance);
+		return it;
 	}
 
 	private static String onOff(boolean b)
@@ -1422,6 +1463,21 @@ public class BossLadderPlugin extends Plugin
 				sp.supplies = r.supplies;
 				sp.luck = Luck.percent(r.loot, r.expected);
 				sp.net = r.loot - r.supplies;
+				String bossName = r.index < ladder.rungs().size() ? ladder.rungs().get(r.index).bosses.get(0).name : r.title;
+				long usedValue = 0;
+				for (Map.Entry<Integer, Long> e : r.drops.entrySet())
+				{
+					sp.drops.add(item(a, e.getKey(), e.getValue(), luck == null ? 0 : luck.chance(bossName, e.getKey())));
+				}
+				for (Map.Entry<Integer, Long> e : r.used.entrySet())
+				{
+					View.Item it = item(a, e.getKey(), e.getValue(), 0);
+					usedValue += it.value;
+					sp.used.add(it);
+				}
+				sp.drops.sort((x, y) -> Long.compare(y.value, x.value));
+				sp.used.sort((x, y) -> Long.compare(y.value, x.value));
+				sp.other = r.used.isEmpty() ? 0 : r.supplies - usedValue;
 				if (r.index < ladder.rungs().size())
 				{
 					sp.icon = icons.getOrDefault(ladder.rungs().get(r.index).bosses.get(0).name, 0);

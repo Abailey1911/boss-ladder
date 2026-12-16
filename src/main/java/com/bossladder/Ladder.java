@@ -3,24 +3,26 @@ package com.bossladder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * The bosses, in combat-level order, grouped into rungs (the Dagannoth Kings are one rung of three
- * bosses). Combat levels are from the OSRS Wiki infoboxes; bosses with several fighters use the main
+ * The bosses, in combat-level order (Doom of Mokhaiotl is placed late on purpose). A rung can hold
+ * several bosses that share a group, though none do now. Combat levels are from the OSRS Wiki infoboxes; bosses with several fighters use the main
  * one (Barrows: Dharok, Grotesque Guardians: Dusk, Moons of Peril: Blue Moon, Royal Titans: Branda).
  */
 final class Ladder
 {
 	enum Kind
 	{
-		STANDARD, WILDERNESS, RAID, GROUP, SKILLING, SLAYER
+		STANDARD, WILDERNESS, RAID, GROUP, SKILLING, SLAYER,
+		/** Needs an item or some setup before it can be fought (a casket, a seed, a totem). */
+		EXTRA
 	}
 
 	static final class Boss
@@ -86,6 +88,7 @@ final class Ladder
 		new Boss("Barrows", 115, S, null, "Barrows chest", "Barrows chests"),
 		new Boss("Bryophyta", 128, S, null),
 		new Boss("Gemstone Crab", 160, S, null),
+		new Boss("Mimic", 186, Kind.EXTRA, null, "The Mimic"),
 		new Boss("Chaos Fanatic", 202, W, null),
 		new Boss("Crazy Archaeologist", 204, W, null),
 		new Boss("Scorpia", 225, W, null),
@@ -96,17 +99,18 @@ final class Ladder
 		new Boss("Calvar'ion", 264, W, null, "Calvarion"),
 		new Boss("Deranged Archaeologist", 276, S, null),
 		new Boss("King Black Dragon", 276, S, null),
+		new Boss("Hespori", 284, Kind.EXTRA, null),
 		new Boss("Kraken", 291, T, null, "Cave kraken boss"),
 		new Boss("Thermonuclear Smoke Devil", 301, T, null),
 		new Boss("Spindel", 302, W, null),
-		new Boss("Dagannoth Prime", 303, S, "Dagannoth Kings"),
-		new Boss("Dagannoth Rex", 303, S, "Dagannoth Kings"),
-		new Boss("Dagannoth Supreme", 303, S, "Dagannoth Kings"),
+		new Boss("Dagannoth Prime", 303, S, null),
+		new Boss("Dagannoth Rex", 303, S, null),
+		new Boss("Dagannoth Supreme", 303, S, null),
 		new Boss("Chaos Elemental", 305, W, null),
 		new Boss("Cerberus", 318, T, null),
 		new Boss("Sarachnis", 318, S, null),
 		new Boss("Artio", 320, W, null),
-		new Boss("Skotizo", 321, S, null),
+		new Boss("Skotizo", 321, Kind.EXTRA, null),
 		new Boss("Grotesque Guardians", 328, T, null, "Dusk", "Dawn"),
 		new Boss("Moons of Peril", 329, S, null, "Lunar Chest", "Lunar Chests", "Lunar"),
 		new Boss("Kalphite Queen", 333, S, null),
@@ -117,8 +121,8 @@ final class Ladder
 		new Boss("Vet'ion", 454, W, null, "Vetion"),
 		new Boss("Venenatis", 464, W, null),
 		new Boss("Callisto", 470, W, null),
-		new Boss("Tombs of Amascut", 544, Kind.RAID, null, "Tombs of Amascut: Entry Mode", "Tombs of Amascut: Expert Mode", "Tombs of Amascut Entry Mode", "Tombs of Amascut Expert Mode"),
-		new Boss("Doom of Mokhaiotl", 558, S, null),
+		// Raid level 150 or more: the normal kill count (150-299) or expert (300+). Entry mode doesn't count.
+		new Boss("Tombs of Amascut", 544, Kind.RAID, null, "Tombs of Amascut: Expert Mode", "Tombs of Amascut Expert Mode"),
 		new Boss("Kree'arra", 580, S, null, "Kreearra"),
 		new Boss("Commander Zilyana", 596, S, null),
 		new Boss("General Graardor", 624, S, null),
@@ -134,13 +138,16 @@ final class Ladder
 		new Boss("Corporeal Beast", 785, S, null),
 		new Boss("The Whisperer", 791, S, null, "Whisperer"),
 		new Boss("The Leviathan", 798, S, null, "Leviathan"),
-		new Boss("The Nightmare", 814, Kind.GROUP, null, "Nightmare"),
+		new Boss("The Nightmare", 814, S, null, "Nightmare"),
 		new Boss("Araxxor", 890, T, null),
 		new Boss("The Corrupted Gauntlet", 894, S, null, "Corrupted Gauntlet", "Corrupted Hunllef"),
 		new Boss("Nex", 1001, Kind.GROUP, null),
 		new Boss("Phosani's Nightmare", 1024, S, null),
-		new Boss("Theatre of Blood", 1040, Kind.RAID, null, "Theatre of Blood: Entry Mode", "Theatre of Blood: Hard Mode", "Theatre of Blood Entry Mode", "Theatre of Blood Hard Mode"),
+		new Boss("Theatre of Blood: Entry Mode", 1040, Kind.RAID, null, "Theatre of Blood Entry Mode"),
+		new Boss("Theatre of Blood", 1040, Kind.RAID, null, "Theatre of Blood: Hard Mode", "Theatre of Blood Hard Mode"),
 		new Boss("Chambers of Xeric", 1043, Kind.RAID, null, "Chambers of Xeric: Challenge Mode", "Chambers of Xeric Challenge Mode"),
+		// Placed late on purpose: its combat level is the first delve, the loot is much deeper.
+		new Boss("Doom of Mokhaiotl", 558, S, null),
 		new Boss("Yama", 1238, S, null),
 		new Boss("TzKal-Zuk", 1400, S, null, "Inferno", "The Inferno"),
 		new Boss("Sol Heredit", 1563, S, null, "Fortis Colosseum", "Colosseum")
@@ -174,25 +181,27 @@ final class Ladder
 		}
 	}
 
-	/** The bosses this config puts on the ladder, by name, in ladder order (saved with each attempt). */
-	static List<String> pick(boolean wilderness, boolean raids, boolean group, boolean skilling, boolean slayer)
+	/** Off unless turned on: bosses most ladders skip (hard to reach, or a group fight). */
+	private static final Set<String> SKIPPED = new LinkedHashSet<>(Arrays.asList(
+		"Corporeal Beast", "Phosani's Nightmare", "Nex", "Zalcano"));
+
+	/** Whether a boss is on the ladder before the player changes anything. */
+	static boolean onByDefault(String name)
 	{
-		List<Boss> l = new ArrayList<>();
+		Boss b = BY_NAME.get(name);
+		return b != null && b.kind != T && b.kind != Kind.EXTRA && !SKIPPED.contains(name);
+	}
+
+	/** The bosses the player has on, by name, in ladder order (saved with each attempt). */
+	static List<String> pick(Predicate<String> on)
+	{
+		List<String> names = new ArrayList<>();
 		for (Boss b : ALL)
 		{
-			if ((b.kind == W && !wilderness) || (b.kind == Kind.RAID && !raids)
-				|| (b.kind == Kind.GROUP && !group) || (b.kind == Kind.SKILLING && !skilling) || (b.kind == T && !slayer))
+			if (on.test(b.name))
 			{
-				continue;
+				names.add(b.name);
 			}
-			l.add(b);
-		}
-		// ALL is already in order; a stable sort keeps hand-ordered ties (and groups) together.
-		l.sort(Comparator.comparingInt(b -> b.combat));
-		List<String> names = new ArrayList<>();
-		for (Boss b : l)
-		{
-			names.add(b.name);
 		}
 		return names;
 	}

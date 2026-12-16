@@ -40,6 +40,9 @@ final class Attempt
 		long supplies;
 		/** Loot the wiki drop tables expect from this rung's kills; 0 when unknown or skipped. */
 		long expected;
+		/** What it dropped (item -> quantity), and what went down in what you own while fighting it. */
+		Map<Integer, Long> drops = new HashMap<>();
+		Map<Integer, Long> used = new HashMap<>();
 	}
 
 	static final class Flag
@@ -70,6 +73,11 @@ final class Attempt
 	long closingLoot;
 	long closingStartTotal;
 	long closingKilledAt;
+	/** Items dropped on the current and closing rungs, and what was owned when each rung started. */
+	Map<Integer, Long> rungDrops = new HashMap<>();
+	Map<Integer, Long> closingDrops = new HashMap<>();
+	Map<Integer, Long> rungStartItems = new HashMap<>();
+	Map<Integer, Long> closingStartItems = new HashMap<>();
 	List<RungResult> results = new ArrayList<>();
 	Map<Integer, Long> prices = new HashMap<>();
 	Map<Integer, Long> bank = new HashMap<>();
@@ -229,13 +237,69 @@ final class Attempt
 		closingLoot = rungLoot;
 		closingStartTotal = rungStartTotal;
 		closingKilledAt = now;
+		closingDrops = rungDrops;
+		closingStartItems = rungStartItems;
+		rungDrops = new HashMap<>();
 		rung = r.index + 1;
 		kills.clear();
 		rungLoot = 0;
 	}
 
+	/** Items a ladder boss dropped, credited to its rung (still being fought, closing, or just finished). */
+	void addDrops(int rungIndex, Map<Integer, Long> items)
+	{
+		Map<Integer, Long> to = null;
+		if (rungIndex == closingRung)
+		{
+			to = closingDrops;
+		}
+		else if (rungIndex == rung)
+		{
+			to = rungDrops;
+		}
+		else
+		{
+			for (int i = results.size() - 1; i >= 0 && to == null; i--)
+			{
+				if (results.get(i).index == rungIndex)
+				{
+					to = results.get(i).drops;
+					// it arrived after the next rung started counting: that rung began with it
+					items.forEach((k, v) -> Money.add(rungStartItems, k, v));
+				}
+			}
+		}
+		if (to != null)
+		{
+			Map<Integer, Long> t = to;
+			items.forEach((k, v) -> Money.add(t, k, v));
+		}
+	}
+
+	/** What went down between the start and now, after adding what dropped: the supplies, item by item. */
+	static Map<Integer, Long> used(Map<Integer, Long> start, Map<Integer, Long> drops, Map<Integer, Long> now)
+	{
+		Map<Integer, Long> out = new HashMap<>();
+		Map<Integer, Long> had = Money.sum(start, drops);
+		for (Map.Entry<Integer, Long> e : had.entrySet())
+		{
+			long d = e.getValue() - now.getOrDefault(e.getKey(), 0L);
+			if (d > 0)
+			{
+				out.put(e.getKey(), d);
+			}
+		}
+		return out;
+	}
+
 	/** The loot is in: record the finished rung and start counting the next one from here. */
 	RungResult closeRung(Ladder ladder, long total)
+	{
+		return closeRung(ladder, total, null);
+	}
+
+	/** As above; with what is owned now, the supplies are itemised too. */
+	RungResult closeRung(Ladder ladder, long total, Map<Integer, Long> owned)
 	{
 		if (closingRung < 0)
 		{
@@ -249,6 +313,14 @@ final class Attempt
 		res.killedAt = closingKilledAt;
 		res.loot = closingLoot;
 		res.supplies = closingStartTotal + closingLoot - total;
+		res.drops = closingDrops;
+		if (owned != null)
+		{
+			res.used = used(closingStartItems, closingDrops, owned);
+			rungStartItems = new HashMap<>(owned);
+		}
+		closingDrops = new HashMap<>();
+		closingStartItems = new HashMap<>();
 		results.add(res);
 		closingRung = -1;
 		rungStartTotal = total;

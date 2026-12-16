@@ -14,7 +14,7 @@ const icon = {
  "Kree'arra":"Pet kree'arra","Commander Zilyana":"Pet zilyana","General Graardor":"Pet general graardor","The Hueycoatl":"Huberte","K'ril Tsutsaroth":"Pet k'ril tsutsaroth",
  "The Gauntlet":"Youngllef","TzTok-Jad":"Tzrek-jad","Zulrah":"Pet snakeling","Vorkath":"Vorki","Phantom Muspah":"Muphin","Duke Sucellus":"Baron","Vardorvis":"Butch",
  "Corporeal Beast":"Pet dark core","The Whisperer":"Wisp","The Leviathan":"Lil'viathan","The Nightmare":"Little nightmare","Araxxor":"Nid",
- "The Corrupted Gauntlet":"Youngllef","Nex":"Nexling","Phosani's Nightmare":"Little nightmare","Theatre of Blood":"Lil' zik","Chambers of Xeric":"Olmlet",
+ "The Corrupted Gauntlet":"Youngllef","Nex":"Nexling","Phosani's Nightmare":"Little nightmare","Theatre of Blood: Entry Mode":"Lil' zik","Theatre of Blood":"Lil' zik","Chambers of Xeric":"Olmlet",
  "Yama":"Yami","TzKal-Zuk":"Jal-nib-rek","Sol Heredit":"Smol heredit"};
 const out = {};
 const titles = [...new Set(Object.values(icon))];

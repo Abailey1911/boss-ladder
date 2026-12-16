@@ -90,7 +90,7 @@ public class AttemptTest
 	@Test
 	public void rungClosesAfterLootIsPickedUp()
 	{
-		Ladder l = Ladder.of(Ladder.pick(false, false, false, false, false));
+		Ladder l = Ladder.of(Ladder.pick(Ladder::onByDefault));
 		Attempt a = start(m());
 		a.killsPerBoss = 1;
 		Ladder.Rung first = l.rungs().get(0);
@@ -205,5 +205,31 @@ public class AttemptTest
 		assertEquals(1_480_000L, (long) out.get(ItemID.COINS));
 		assertTrue(!a.isPreOffer(0, SHARK, false));
 		assertNull(a.preOfferUpdate(0, SHARK, false, 0, 0));
+	}
+
+	/** A boss's breakdown: what it dropped, and what went down in what you own while fighting it. */
+	@Test
+	public void bossBreakdownItemises()
+	{
+		Ladder l = Ladder.of(Ladder.pick(Ladder::onByDefault));
+		Attempt a = start(m());
+		a.killsPerBoss = 1;
+		a.rungStartItems = m(SHARK, 20, ItemID.COINS, 100_000);
+		Ladder.Rung first = l.rungs().get(0);
+		a.addDrops(first.index, m(WHIP, 1));
+		a.kills.put(first.bosses.get(0).name, 1);
+		a.finishRung(first, 1_000);
+		// loot that lands while the rung is closing still counts for it
+		a.addDrops(first.index, m(ItemID.COINS, 500));
+		// ate 6 sharks, kept the whip and the coins
+		Map<Integer, Long> now = m(SHARK, 14, ItemID.COINS, 100_500, WHIP, 1);
+		Attempt.RungResult r = a.closeRung(l, 0, now);
+		assertEquals(1L, (long) r.drops.get(WHIP));
+		assertEquals(500L, (long) r.drops.get(ItemID.COINS));
+		assertEquals(6L, (long) r.used.get(SHARK));
+		assertEquals(1, r.used.size());
+		// the next boss starts from what you had then
+		assertEquals(14L, (long) a.rungStartItems.get(SHARK));
+		assertTrue(a.rungDrops.isEmpty());
 	}
 }

@@ -19,7 +19,7 @@ public class LuckTest
 	@Test
 	public void everyLadderBossHasDataExceptTheKnownGaps()
 	{
-		List<String> gaps = Arrays.asList("Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit");
+		List<String> gaps = Arrays.asList("Theatre of Blood: Entry Mode", "Chambers of Xeric", "Tombs of Amascut", "TzTok-Jad", "TzKal-Zuk", "Sol Heredit");
 		List<String> missing = new ArrayList<>();
 		for (Ladder.Boss b : Ladder.ALL)
 		{
@@ -52,19 +52,31 @@ public class LuckTest
 	}
 
 	@Test
-	public void dagannothKingsRungSumsAllThree()
+	public void eachKingHasItsOwnExpectation()
 	{
-		Ladder l = Ladder.of(Ladder.pick(true, true, false, false, true));
-		Ladder.Rung dks = l.rungOf("Dagannoth Rex");
-		long sum = L.perKill("Dagannoth Prime", ONE) + L.perKill("Dagannoth Rex", ONE) + L.perKill("Dagannoth Supreme", ONE);
-		assertEquals(sum, L.rung(dks, 1, ONE));
-		assertEquals(2 * sum, L.rung(dks, 2, ONE));
+		Ladder l = Ladder.of(Ladder.pick(n -> true));
+		long rex = L.perKill("Dagannoth Rex", ONE);
+		assertTrue(rex > 0);
+		assertEquals(rex, L.rung(l.rungOf("Dagannoth Rex"), 1, ONE));
+		assertEquals(2 * rex, L.rung(l.rungOf("Dagannoth Rex"), 2, ONE));
+	}
+
+	@Test
+	public void dropRatesAndSpoons()
+	{
+		// Vorkath: draconic visage, 1/5,000
+		assertEquals("1/5,000", Luck.rate(L.chance("Vorkath", 11286)));
+		assertTrue(Luck.spoon(L.chance("Vorkath", 11286)));
+		assertEquals("", Luck.rate(L.chance("Vorkath", 1)));
+		assertEquals("always", Luck.rate(1));
+		assertEquals("1/2.5", Luck.rate(0.4));
+		assertFalse(Luck.spoon(0.05));
 	}
 
 	@Test
 	public void unknownBossMeansNoExpectation()
 	{
-		Ladder l = Ladder.of(Ladder.pick(true, true, false, false, true));
+		Ladder l = Ladder.of(Ladder.pick(n -> true));
 		assertEquals(0, L.rung(l.rungOf("TzTok-Jad"), 1, ONE));
 		assertEquals(0, L.perKill("Not a boss", ONE));
 		assertEquals("", Luck.percent(5, 0));

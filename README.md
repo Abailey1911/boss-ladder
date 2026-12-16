@@ -5,8 +5,13 @@ each, and gear up only with what the bosses drop.
 
 - **Attempts**: start with your bank open. Whatever is in the bank then is set aside; anything taken
   out of it later is counted against the GP the bosses gave.
-- **The ladder**: every boss from Brutus to Sol Heredit by combat level, with the Dagannoth Kings as
-  one rung. Toggles for Wilderness bosses, raids, Slayer-task bosses (off by default), group bosses and Zalcano. Bosses that need an item or setup first (Mimic, Hespori) are not on the ladder.
+- **The ladder**: every boss from Brutus to Sol Heredit by combat level, each Dagannoth King on its own.
+  Every boss can be turned on or off in the settings (the Bosses sections). Off by default: Slayer-task
+  bosses, bosses that need an item first (Mimic, Hespori, Skotizo), Corporeal Beast, Phosani's Nightmare,
+  Nex and Zalcano. Tombs of Amascut counts at raid level 150 or more; Entry Mode Theatre of Blood is its own
+  rung before normal Theatre of Blood; Doom of Mokhaiotl sits near the end.
+- **Boss breakdown**: click a finished boss to see each drop with its picture, value and drop rate (1/100
+  or rarer is marked as a spoon), and the supplies it cost item by item.
 - **Money**: loot from each boss, current total, GP from bosses, and supplies used per boss
   (what you had at the start of the boss, plus its loot, minus what you have now).
 - **Buys**: GE buys and sells and shop buys (Barrows gloves, Perdu and the like) are logged.
