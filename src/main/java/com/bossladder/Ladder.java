@@ -92,7 +92,7 @@ final class Ladder
 		String title()
 		{
 			Boss b = bosses.get(0);
-			return b.group != null ? b.group : b.shown();
+			return bosses.size() > 1 && b.group != null ? b.group : b.shown();
 		}
 
 		/** For the screen: a shared rung lists its bosses ("Dagannoth Prime, Rex & Supreme"); saved results keep title(). */
@@ -249,27 +249,63 @@ final class Ladder
 		return names;
 	}
 
-	/** Rebuilds a ladder from saved boss names (unknown names are skipped). */
+	/** Rebuilds a ladder from saved boss names (unknown names are skipped), one boss per rung. */
 	static Ladder of(List<String> names)
 	{
 		return of(names, false);
 	}
 
 	/**
-	 * The ladder an attempt was played on. Attempts from the build that had each Dagannoth King on his
-	 * own rung finished them as separate rungs; their saved rung numbers only fit that layout.
+	 * The ladder an attempt was played on. Every boss is its own rung; the Dagannoth Kings are a group
+	 * that is up all at once (see window). Attempts from the build that put the kings on one shared rung
+	 * finished it as "Dagannoth Kings", and their saved rung numbers only fit that layout.
 	 */
 	static Ladder forAttempt(Attempt a)
 	{
-		boolean apart = false;
+		boolean shared = false;
 		for (Attempt.RungResult r : a.results)
 		{
-			apart |= r.title != null && r.title.startsWith("Dagannoth ") && !r.title.equals("Dagannoth Kings");
+			shared |= "Dagannoth Kings".equals(r.title);
 		}
-		return of(a.ladder, apart);
+		return of(a.ladder, shared);
 	}
 
-	static Ladder of(List<String> names, boolean noGroups)
+	/** The rungs up at once from this one: a run of grouped bosses (the Dagannoth Kings), or just this rung. */
+	List<Rung> window(int from)
+	{
+		List<Rung> out = new ArrayList<>();
+		if (from < 0 || from >= rungs.size())
+		{
+			return out;
+		}
+		out.add(rungs.get(from));
+		String g = rungs.get(from).bosses.size() == 1 ? rungs.get(from).bosses.get(0).group : null;
+		for (int i = from + 1; g != null && i < rungs.size(); i++)
+		{
+			Rung r = rungs.get(i);
+			if (r.bosses.size() != 1 || !g.equals(r.bosses.get(0).group))
+			{
+				break;
+			}
+			out.add(r);
+		}
+		return out;
+	}
+
+	/** The saved names with this boss moved to the given place (a king killed first takes the first number). */
+	static List<String> promote(List<String> names, String atName, String boss)
+	{
+		List<String> out = new ArrayList<>(names);
+		int at = out.indexOf(atName);
+		if (at < 0 || !out.remove(boss))
+		{
+			return names;
+		}
+		out.add(out.indexOf(atName) < 0 ? at : out.indexOf(atName), boss);
+		return out;
+	}
+
+	static Ladder of(List<String> names, boolean mergeGroups)
 	{
 		List<Rung> rungs = new ArrayList<>();
 		List<Boss> cur = null;
@@ -281,7 +317,7 @@ final class Ladder
 			{
 				continue;
 			}
-			if (!noGroups && cur != null && b.group != null && b.group.equals(cur.get(0).group))
+			if (mergeGroups && cur != null && b.group != null && b.group.equals(cur.get(0).group))
 			{
 				cur.add(b);
 			}

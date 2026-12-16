@@ -40,16 +40,24 @@ public class LadderTest
 	}
 
 	@Test
-	public void dagannothKingsShareARung()
+	public void dagannothKingsAreUpTogetherEachOnHisOwnRung()
 	{
 		Ladder l = all();
-		Ladder.Rung dks = l.rungOf("Dagannoth Rex");
-		assertEquals("Dagannoth Kings", dks.title());
-		assertEquals(3, dks.bosses.size());
-		assertEquals(dks, l.rungOf("Dagannoth Supreme"));
-		assertEquals(l.rungOf("Spindel").index + 1, dks.index);
-		assertEquals("Dagannoth Prime, Rex & Supreme", dks.shownTitle());
-		assertEquals("Vorkath", l.rungOf("Vorkath").shownTitle());
+		Ladder.Rung prime = l.rungOf("Dagannoth Prime");
+		assertEquals(1, prime.bosses.size());
+		assertEquals("Dagannoth Prime", prime.title());
+		assertEquals(l.rungOf("Spindel").index + 1, prime.index);
+		List<Ladder.Rung> w = l.window(prime.index);
+		assertEquals(3, w.size());
+		assertEquals("Dagannoth Supreme", w.get(2).title());
+		assertEquals(1, l.window(l.rungOf("Vorkath").index).size());
+		// Rex killed first takes the first number
+		List<String> names = Ladder.pick(n -> true);
+		List<String> moved = Ladder.promote(names, "Dagannoth Prime", "Dagannoth Rex");
+		Ladder m = Ladder.of(moved);
+		assertEquals(prime.index, m.rungOf("Dagannoth Rex").index);
+		assertEquals(prime.index + 1, m.rungOf("Dagannoth Prime").index);
+		assertEquals(names.size(), moved.size());
 	}
 
 	@Test
@@ -141,23 +149,20 @@ public class LadderTest
 		assertEquals("1k", Money.gp(1_000));
 	}
 
-	/** An attempt saved while each king had his own rung still loads with that layout (it crashed the panel). */
+	/** An attempt saved while the kings shared one rung still loads with that layout. */
 	@Test
-	public void oldAttemptsKeepTheirLayout()
+	public void sharedRungAttemptsKeepTheirLayout()
 	{
 		Attempt a = new Attempt();
 		a.ladder = Ladder.pick(Ladder::onByDefault);
-		Ladder grouped = Ladder.forAttempt(a);
-		Ladder.Rung prime = grouped.rungOf("Dagannoth Prime");
-		assertEquals(3, prime.bosses.size());
-		Attempt.RungResult r = new Attempt.RungResult();
-		r.index = prime.index;
-		r.title = "Dagannoth Prime";
-		a.results.add(r);
 		Ladder apart = Ladder.forAttempt(a);
 		assertEquals(1, apart.rungOf("Dagannoth Prime").bosses.size());
-		assertEquals(grouped.rungs().size() + 2, apart.rungs().size());
+		Attempt.RungResult r = new Attempt.RungResult();
 		r.title = "Dagannoth Kings";
-		assertEquals(grouped.rungs().size(), Ladder.forAttempt(a).rungs().size());
+		a.results.add(r);
+		Ladder shared = Ladder.forAttempt(a);
+		assertEquals(3, shared.rungOf("Dagannoth Prime").bosses.size());
+		assertEquals("Dagannoth Prime, Rex & Supreme", shared.rungOf("Dagannoth Rex").shownTitle());
+		assertEquals(apart.rungs().size() - 2, shared.rungs().size());
 	}
 }

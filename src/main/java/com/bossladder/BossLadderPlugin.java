@@ -735,6 +735,28 @@ public class BossLadderPlugin extends Plugin
 
 	// ---------------------------------------------------------------- the ladder
 
+	/**
+	 * Bosses that are up at once (the Dagannoth Kings) take their numbers in the order they die: a king
+	 * killed before the one listed first moves to the front of the group.
+	 */
+	private void bringUp(Attempt a, String bossName)
+	{
+		List<Ladder.Rung> w = ladder.window(a.rung);
+		if (w.size() > 1 && a.kills.getOrDefault(w.get(0).bosses.get(0).name, 0) > 0)
+		{
+			return; // the first one is part-way through its kills: finish it first
+		}
+		for (int i = 1; i < w.size(); i++)
+		{
+			if (w.get(i).bosses.get(0).name.equals(bossName))
+			{
+				a.ladder = Ladder.promote(a.ladder, w.get(0).bosses.get(0).name, bossName);
+				ladder = Ladder.forAttempt(a);
+				return;
+			}
+		}
+	}
+
 	private void onKill(String name)
 	{
 		Attempt a = active();
@@ -743,6 +765,7 @@ public class BossLadderPlugin extends Plugin
 		{
 			return;
 		}
+		bringUp(a, b.name);
 		Integer last = lastKillTick.get(b.name);
 		if (last != null && tick - last < SAME_KILL_TICKS)
 		{
@@ -789,6 +812,11 @@ public class BossLadderPlugin extends Plugin
 		if (a == null || name == null)
 		{
 			return;
+		}
+		Ladder.Boss named = ladder.bossOf(name);
+		if (named != null)
+		{
+			bringUp(a, named.name);
 		}
 		// Raid modes share a loot name: prefer the rung being fought (or just finished) when it fits.
 		Ladder.Rung r = null;
@@ -1423,16 +1451,24 @@ public class BossLadderPlugin extends Plugin
 			if (a.rung < rungs.size())
 			{
 				Ladder.Rung r = rungs.get(a.rung);
-				v.number = r.number();
+				// grouped bosses (the Dagannoth Kings) are up at once, each on his own rung
+				List<Ladder.Rung> w = ladder.window(a.rung);
+				List<Ladder.Boss> up = new ArrayList<>();
+				for (Ladder.Rung x : w)
+				{
+					up.addAll(x.bosses);
+				}
+				boolean group = up.size() > 1;
+				v.number = w.size() > 1 ? r.number() + "-" + (w.get(w.size() - 1).firstNumber) : r.number();
 				v.title = r.shownTitle();
 				v.combat = r.combat();
 				List<String> k = new ArrayList<>();
 				List<String> left = new ArrayList<>();
-				for (Ladder.Boss b : r.bosses)
+				for (Ladder.Boss b : up)
 				{
 					int got = a.kills.getOrDefault(b.name, 0);
-					k.add((r.bosses.size() > 1 ? b.name.replace("Dagannoth ", "") + " " : "") + got + "/" + a.killsPerBoss);
-					if (r.bosses.size() > 1)
+					k.add((group ? b.name.replace("Dagannoth ", "") + " " : "") + got + "/" + a.killsPerBoss);
+					if (group)
 					{
 						View.BossLine line = new View.BossLine();
 						line.name = b.shown();
@@ -1446,12 +1482,13 @@ public class BossLadderPlugin extends Plugin
 					}
 				}
 				v.kills = String.join(" · ", k);
-				if (r.bosses.size() > 1 && !left.isEmpty())
+				if (group && !left.isEmpty())
 				{
 					// the overlay box is small: just the ones still to kill ("Prime · Rex · Supreme")
 					v.title = String.join(" · ", left);
 				}
-				v.next = a.rung + 1 < rungs.size() ? rungs.get(a.rung + 1).number() + " " + rungs.get(a.rung + 1).shownTitle() : "";
+				int after = a.rung + w.size();
+				v.next = after < rungs.size() ? rungs.get(after).number() + " " + rungs.get(after).shownTitle() : "";
 			}
 			else
 			{

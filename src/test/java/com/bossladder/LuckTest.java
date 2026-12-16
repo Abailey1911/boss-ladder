@@ -52,13 +52,19 @@ public class LuckTest
 	}
 
 	@Test
-	public void dagannothKingsRungSumsAllThree()
+	public void eachKingHasItsOwnExpectation()
 	{
 		Ladder l = Ladder.of(Ladder.pick(n -> true));
-		long sum = L.perKill("Dagannoth Prime", ONE) + L.perKill("Dagannoth Rex", ONE) + L.perKill("Dagannoth Supreme", ONE);
-		assertTrue(L.perKill("Dagannoth Rex", ONE) > 0);
-		assertEquals(sum, L.rung(l.rungOf("Dagannoth Rex"), 1, ONE));
-		assertEquals(2 * sum, L.rung(l.rungOf("Dagannoth Rex"), 2, ONE));
+		long rex = L.perKill("Dagannoth Rex", ONE);
+		assertTrue(rex > 0);
+		assertEquals(rex, L.rung(l.rungOf("Dagannoth Rex"), 1, ONE));
+		long sum = rex + L.perKill("Dagannoth Prime", ONE) + L.perKill("Dagannoth Supreme", ONE);
+		Attempt a = new Attempt();
+		a.ladder = Ladder.pick(n -> true);
+		Attempt.RungResult r = new Attempt.RungResult();
+		r.title = "Dagannoth Kings";
+		a.results.add(r);
+		assertEquals(sum, L.rung(Ladder.forAttempt(a).rungOf("Dagannoth Rex"), 1, ONE));
 	}
 
 	@Test
