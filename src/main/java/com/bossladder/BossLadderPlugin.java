@@ -7,7 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
+import java.io.InputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +25,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import javax.inject.Inject;
+import javax.swing.ImageIcon;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -68,8 +72,8 @@ import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.Filepath;
 import net.runelite.client.util.ImageUtil;
-import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.Text;
 import net.runelite.http.api.loottracker.LootRecordType;
 import okhttp3.OkHttpClient;
@@ -77,6 +81,9 @@ import okhttp3.OkHttpClient;
 @Slf4j
 @PluginDescriptor(
 	name = "Boss Ladder",
+	internalName = "boss-ladder",
+	// saves from before the Hub's Filepath rule lived in .runelite/boss-ladder; RuneLite moves them over
+	legacyDataDirectory = "boss-ladder",
 	description = "From-scratch bossing ladder: every boss in combat-level order, geared only by what they drop. Tracks attempts, loot, buys and supplies, with screenshot proof",
 	tags = {"boss", "ladder", "scratch", "challenge", "loot", "pvm", "attempt"}
 )
@@ -120,6 +127,8 @@ public class BossLadderPlugin extends Plugin
 	private DiscordPoster poster;
 
 	private LadderStore store;
+	/** The plugin's data directory, found on the io thread at start-up (it can move legacy saves). */
+	private volatile Filepath dataDir;
 	private LadderStore.State state;
 	private long account = -1;
 	private Ladder ladder;
@@ -166,6 +175,17 @@ public class BossLadderPlugin extends Plugin
 	protected void startUp()
 	{
 		io = Executors.newSingleThreadExecutor();
+		io.submit(() ->
+		{
+			try
+			{
+				dataDir = getPluginDirectory();
+			}
+			catch (IOException e)
+			{
+				log.warn("Boss Ladder: no data directory, attempts won't be saved", e);
+			}
+		});
 		poster = new DiscordPoster(okHttpClient, gson);
 		luck = Luck.load(gson);
 		icons = Luck.icons(gson);
@@ -212,17 +232,23 @@ public class BossLadderPlugin extends Plugin
 		account = h;
 		state = null;
 		ladder = null;
-		LadderStore s = new LadderStore(gson, h);
-		store = s;
+		store = null;
 		io.submit(() ->
 		{
+			Filepath root = dataDir;
+			if (root == null)
+			{
+				return;
+			}
+			LadderStore s = new LadderStore(gson, root, h);
 			LadderStore.State loaded = s.load();
 			clientThread.invokeLater(() ->
 			{
-				if (store != s)
+				if (account != h)
 				{
 					return;
 				}
+				store = s;
 				state = loaded;
 				Attempt a = state.current;
 				ladder = a != null ? Ladder.forAttempt(a) : null;
@@ -1379,9 +1405,9 @@ public class BossLadderPlugin extends Plugin
 			String json = gson.toJson(state);
 			io.submit(() ->
 			{
-				File to = s.archive(System.currentTimeMillis());
+				Filepath to = s.archive(System.currentTimeMillis());
 				s.save(json);
-				String where = to == null ? "" : " Old attempts were kept in " + to.getName() + ".";
+				String where = to == null ? "" : " Old attempts were kept in " + to.getFileName() + ".";
 				clientThread.invokeLater(() -> chat("Reset: " + had + " attempt" + (had == 1 ? "" : "s") + " cleared, the next one is #1." + where));
 			});
 			dirty = true;
@@ -1490,15 +1516,69 @@ public class BossLadderPlugin extends Plugin
 		});
 	}
 
+	/** Screenshots: pick one from this attempt's folder and it opens in a window. */
 	void openFolder()
 	{
 		Attempt a = state == null ? null : state.current;
-		if (store != null)
+		LadderStore s = store;
+		if (s == null)
 		{
-			java.io.File d = a != null ? store.attemptDir(a.number) : store.dir();
-			d.mkdirs();
-			LinkBrowser.open(d.getAbsolutePath());
+			return;
 		}
+		Filepath d = a != null ? s.attemptDir(a.number) : s.dir();
+		io.submit(() ->
+		{
+			try
+			{
+				d.createDirectories();
+			}
+			catch (IOException e)
+			{
+				log.warn("Boss Ladder: couldn't make {}", d, e);
+				return;
+			}
+			SwingUtilities.invokeLater(() ->
+			{
+				List<Filepath> picked = new Filepath.Chooser()
+					.setIsOpen()
+					.setAcceptsFiles()
+					.setDialogTitle("Boss Ladder screenshots")
+					.setCurrentDirectory(d)
+					.addExtensionFilter("Screenshots (png)", "png")
+					.showDialog(panel);
+				if (picked == null || picked.isEmpty())
+				{
+					return;
+				}
+				Filepath f = picked.get(0);
+				io.submit(() ->
+				{
+					try (InputStream in = f.openInputStream())
+					{
+						BufferedImage img = ImageIO.read(in);
+						if (img != null)
+						{
+							SwingUtilities.invokeLater(() -> showShot(f.getFileName(), img));
+						}
+					}
+					catch (IOException e)
+					{
+						log.warn("Boss Ladder: couldn't open {}", f, e);
+					}
+				});
+			});
+		});
+	}
+
+	private void showShot(String title, BufferedImage img)
+	{
+		JDialog w = new JDialog(SwingUtilities.getWindowAncestor(panel), title);
+		w.add(new JScrollPane(new JLabel(new ImageIcon(img))));
+		w.pack();
+		java.awt.Dimension max = new java.awt.Dimension(1200, 800);
+		w.setSize(Math.min(w.getWidth(), max.width), Math.min(w.getHeight(), max.height));
+		w.setLocationRelativeTo(panel);
+		w.setVisible(true);
 	}
 
 	// ---------------------------------------------------------------- log, screenshots, Discord

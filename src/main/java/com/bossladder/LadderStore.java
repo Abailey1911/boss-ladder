@@ -1,26 +1,25 @@
 package com.bossladder;
 
 import com.google.gson.Gson;
-import java.io.File;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.client.RuneLite;
+import net.runelite.client.util.Filepath;
 
 /**
- * Everything on disk lives in .runelite/boss-ladder/&lt;account&gt;/: state.json, and one folder per
- * attempt holding log.jsonl and the screenshots. Call the write methods off the client thread.
+ * Everything on disk lives in the plugin's data directory, under &lt;account&gt;/: state.json, and one folder
+ * per attempt holding log.jsonl and the screenshots. All access goes through Filepath. Call the methods
+ * off the client thread.
  */
 @Slf4j
 final class LadderStore
 {
-	static final File ROOT = new File(RuneLite.RUNELITE_DIR, "boss-ladder");
-
 	static final class State
 	{
 		int nextAttempt = 1;
@@ -48,20 +47,21 @@ final class LadderStore
 	}
 
 	private final Gson gson;
-	private final File dir;
+	private final Filepath dir;
 
-	LadderStore(Gson gson, long accountHash)
+	/** root is the plugin's data directory (Plugin.getPluginDirectory()). */
+	LadderStore(Gson gson, Filepath root, long accountHash)
 	{
-		this(gson, new File(ROOT, Long.toString(accountHash)));
+		this(gson, root.joinSegment(Long.toString(accountHash)));
 	}
 
-	LadderStore(Gson gson, File dir)
+	LadderStore(Gson gson, Filepath dir)
 	{
 		this.gson = gson;
 		this.dir = dir;
 	}
 
-	File dir()
+	Filepath dir()
 	{
 		return dir;
 	}
@@ -70,16 +70,16 @@ final class LadderStore
 	 * Reset: moves every attempt aside to a "-reset-&lt;time&gt;" folder next to this one (kept, not deleted),
 	 * so the next attempt is #1 again. Returns the folder it went to, or null if there was nothing to move.
 	 */
-	File archive(long now)
+	Filepath archive(long now)
 	{
 		if (!dir.exists())
 		{
 			return null;
 		}
-		File to = new File(dir.getParentFile(), dir.getName() + "-reset-" + now);
+		Filepath to = dir.getParent().joinSegment(dir.getFileName() + "-reset-" + now);
 		try
 		{
-			Files.move(dir.toPath(), to.toPath());
+			dir.moveTo(to);
 			return to;
 		}
 		catch (IOException e)
@@ -89,31 +89,49 @@ final class LadderStore
 		}
 	}
 
-	File attemptDir(int number)
+	Filepath attemptDir(int number)
 	{
-		return new File(dir, "attempt-" + number);
+		return dir.joinSegment("attempt-" + number);
+	}
+
+	static byte[] read(Filepath f) throws IOException
+	{
+		try (InputStream in = f.openInputStream())
+		{
+			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+			byte[] buf = new byte[8192];
+			for (int n; (n = in.read(buf)) > 0; )
+			{
+				out.write(buf, 0, n);
+			}
+			return out.toByteArray();
+		}
 	}
 
 	State load()
 	{
-		File f = new File(dir, "state.json");
+		Filepath f = dir.joinSegment("state.json");
 		if (!f.exists())
 		{
 			return new State();
 		}
 		try
 		{
-			State s = gson.fromJson(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), State.class);
+			State s = gson.fromJson(new String(read(f), StandardCharsets.UTF_8), State.class);
 			return s != null ? s : new State();
 		}
 		catch (Exception e)
 		{
 			// Keep the unreadable file instead of saving an empty state over it.
-			File bad = new File(dir, "state.json.unreadable-" + System.currentTimeMillis());
-			log.warn("Boss Ladder: couldn't read {}, kept it as {}", f, bad.getName(), e);
-			if (!f.renameTo(bad))
+			Filepath bad = dir.joinSegment("state.json.unreadable-" + System.currentTimeMillis());
+			log.warn("Boss Ladder: couldn't read {}, kept it as {}", f, bad.getFileName(), e);
+			try
 			{
-				log.warn("Boss Ladder: couldn't move {} aside", f);
+				f.moveTo(bad);
+			}
+			catch (IOException ex)
+			{
+				log.warn("Boss Ladder: couldn't move {} aside", f, ex);
 			}
 			return new State();
 		}
@@ -123,10 +141,10 @@ final class LadderStore
 	{
 		try
 		{
-			dir.mkdirs();
-			File tmp = new File(dir, "state.json.tmp");
-			Files.write(tmp.toPath(), json.getBytes(StandardCharsets.UTF_8));
-			Files.move(tmp.toPath(), new File(dir, "state.json").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			dir.createDirectories();
+			Filepath tmp = dir.joinSegment("state.json.tmp");
+			tmp.write(json.getBytes(StandardCharsets.UTF_8));
+			tmp.moveTo(dir.joinSegment("state.json"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 		}
 		catch (IOException e)
 		{
@@ -138,9 +156,9 @@ final class LadderStore
 	{
 		try
 		{
-			File d = attemptDir(attempt);
-			d.mkdirs();
-			Files.write(new File(d, "log.jsonl").toPath(), (line + "\n").getBytes(StandardCharsets.UTF_8),
+			Filepath d = attemptDir(attempt);
+			d.createDirectories();
+			d.joinSegment("log.jsonl").write((line + "\n").getBytes(StandardCharsets.UTF_8),
 				StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 		}
 		catch (IOException e)
@@ -153,9 +171,9 @@ final class LadderStore
 	{
 		try
 		{
-			File d = attemptDir(attempt);
-			d.mkdirs();
-			Files.write(new File(d, name).toPath(), png);
+			Filepath d = attemptDir(attempt);
+			d.createDirectories();
+			d.joinSegment(name).write(png);
 		}
 		catch (IOException e)
 		{
@@ -173,14 +191,14 @@ final class LadderStore
 			{
 				continue;
 			}
-			File f = new File(attemptDir(attempt), e.shot);
+			Filepath f = attemptDir(attempt).joinSegment(e.shot);
 			try
 			{
 				if (!f.isFile())
 				{
 					out.add(e.shot + " is missing");
 				}
-				else if (!RunLog.sha256(Files.readAllBytes(f.toPath())).equals(e.shotSha))
+				else if (!RunLog.sha256(read(f)).equals(e.shotSha))
 				{
 					out.add(e.shot + " was changed");
 				}
@@ -196,14 +214,14 @@ final class LadderStore
 	List<RunLog.Entry> readLog(int attempt)
 	{
 		List<RunLog.Entry> out = new ArrayList<>();
-		File f = new File(attemptDir(attempt), "log.jsonl");
+		Filepath f = attemptDir(attempt).joinSegment("log.jsonl");
 		if (!f.exists())
 		{
 			return out;
 		}
-		try
+		try (BufferedReader r = f.openBufferedReader())
 		{
-			for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8))
+			for (String line; (line = r.readLine()) != null; )
 			{
 				if (!line.isEmpty())
 				{

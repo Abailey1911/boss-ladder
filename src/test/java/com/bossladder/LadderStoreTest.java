@@ -9,6 +9,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import net.runelite.client.util.Filepath;
 import net.runelite.api.gameval.ItemID;
 import org.junit.Rule;
 import org.junit.Test;
@@ -21,10 +22,21 @@ public class LadderStoreTest
 
 	private final Gson gson = new Gson();
 
+	// tests may reach the real disk; the plugin only gets Filepaths from RuneLite
+	private static Filepath fp(File f)
+	{
+		return Filepath.Unchecked.getRooted(f.toPath());
+	}
+
+	private static File file(Filepath f)
+	{
+		return Filepath.Unchecked.getFile(f);
+	}
+
 	@Test
 	public void stateRoundTrips() throws Exception
 	{
-		LadderStore st = new LadderStore(gson, tmp.newFolder("acct"));
+		LadderStore st = new LadderStore(gson, fp(tmp.newFolder("acct")));
 		LadderStore.State s = new LadderStore.State();
 		Attempt a = new Attempt();
 		a.number = 3;
@@ -66,7 +78,7 @@ public class LadderStoreTest
 		Files.write(new File(d, "state.json").toPath(), ("{\"nextAttempt\":2,\"current\":{\"number\":1,\"startedAt\":5,\"closingRung\":-1,"
 			+ "\"results\":[{\"index\":0,\"number\":\"#1\",\"title\":\"Brutus\",\"killedAt\":9,\"loot\":400,\"supplies\":10}]},"
 			+ "\"history\":[{\"number\":0,\"loot\":5,\"splits\":[1,2]}]}").getBytes(StandardCharsets.UTF_8));
-		LadderStore.State s = new LadderStore(gson, d).load();
+		LadderStore.State s = new LadderStore(gson, fp(d)).load();
 		assertEquals(0, s.current.results.get(0).expected);
 		assertEquals(0, s.current.luck()[1]);
 		assertEquals(0, s.history.get(0).luckExpected);
@@ -78,7 +90,7 @@ public class LadderStoreTest
 	{
 		File d = tmp.newFolder("bad");
 		Files.write(new File(d, "state.json").toPath(), "{not json".getBytes(StandardCharsets.UTF_8));
-		LadderStore.State s = new LadderStore(gson, d).load();
+		LadderStore.State s = new LadderStore(gson, fp(d)).load();
 		assertNull(s.current);
 		String[] kept = d.list((dir, name) -> name.startsWith("state.json.unreadable-"));
 		assertEquals(1, kept.length);
@@ -87,7 +99,7 @@ public class LadderStoreTest
 	@Test
 	public void logOnDiskVerifies() throws Exception
 	{
-		LadderStore st = new LadderStore(gson, tmp.newFolder("log"));
+		LadderStore st = new LadderStore(gson, fp(tmp.newFolder("log")));
 		Attempt a = new Attempt();
 		a.number = 1;
 		st.appendLog(1, gson.toJson(RunLog.next(a, 1, "START", "Attempt #1 started", null, null)));
@@ -98,7 +110,7 @@ public class LadderStoreTest
 		assertEquals(-1, RunLog.verify(l));
 
 		// hand-edit the file: the chain breaks on that line
-		File f = new File(st.attemptDir(1), "log.jsonl");
+		File f = new File(file(st.attemptDir(1)), "log.jsonl");
 		String txt = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).replace("Brutus: 30k", "Brutus: 3M");
 		Files.write(f.toPath(), txt.getBytes(StandardCharsets.UTF_8));
 		assertEquals(2, RunLog.verify(st.readLog(1)));
@@ -107,7 +119,7 @@ public class LadderStoreTest
 	@Test
 	public void swappedOrDeletedScreenshotsAreCaught() throws Exception
 	{
-		LadderStore st = new LadderStore(gson, tmp.newFolder("shots"));
+		LadderStore st = new LadderStore(gson, fp(tmp.newFolder("shots")));
 		Attempt a = new Attempt();
 		byte[] png = {1, 2, 3};
 		st.saveShot(1, "a.png", png);
@@ -116,7 +128,7 @@ public class LadderStoreTest
 		st.appendLog(1, gson.toJson(RunLog.next(a, 2, "SHOT", "drop", "b.png", RunLog.sha256(png))));
 		assertTrue(st.shotProblems(1, st.readLog(1)).isEmpty());
 		st.saveShot(1, "a.png", new byte[]{9, 9});
-		assertTrue(new File(st.attemptDir(1), "b.png").delete());
+		assertTrue(new File(file(st.attemptDir(1)), "b.png").delete());
 		List<String> p = st.shotProblems(1, st.readLog(1));
 		assertEquals(2, p.size());
 		assertEquals("a.png was changed", p.get(0));
@@ -129,23 +141,22 @@ public class LadderStoreTest
 	public void resetMovesEverythingAsideAndStartsAtOne() throws Exception
 	{
 		File root = tmp.newFolder("root");
-		File acct = new File(root, "123");
-		LadderStore st = new LadderStore(gson, acct);
+		LadderStore st = new LadderStore(gson, fp(root), 123L);
 		LadderStore.State s = new LadderStore.State();
 		s.nextAttempt = 6;
 		st.save(gson.toJson(s));
 		st.saveShot(5, "x.png", new byte[]{1});
 
-		File to = st.archive(42);
+		Filepath to = st.archive(42);
 		assertNotNull(to);
-		assertEquals("123-reset-42", to.getName());
-		assertTrue(new File(to, "attempt-5/x.png").isFile());
-		assertTrue(new File(to, "state.json").isFile());
+		assertEquals("123-reset-42", to.getFileName());
+		assertTrue(new File(file(to), "attempt-5/x.png").isFile());
+		assertTrue(new File(file(to), "state.json").isFile());
 
 		st.save(gson.toJson(new LadderStore.State()));
 		assertEquals(1, st.load().nextAttempt);
 		assertTrue(st.load().history.isEmpty());
 		// nothing to move the second time round is fine too
-		assertNull(new LadderStore(gson, new File(root, "never")).archive(43));
+		assertNull(new LadderStore(gson, fp(root), 999L).archive(43));
 	}
 }
