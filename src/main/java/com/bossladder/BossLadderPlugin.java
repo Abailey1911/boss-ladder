@@ -135,6 +135,8 @@ public class BossLadderPlugin extends Plugin
 	private Map<String, Integer> icons = new HashMap<>();
 	private final Map<Integer, Boolean> teleportItems = new HashMap<>();
 	private String hint = "";
+	/** The player said their GE offers can stay up through the run (set before Start). */
+	private boolean geAck;
 	private String lastPanelKey = "";
 	private final List<Shot> shots = new ArrayList<>();
 
@@ -351,9 +353,9 @@ public class BossLadderPlugin extends Plugin
 			out.add("Bank your inventory: " + names(inv));
 		}
 		List<String> ge = geOffersText();
-		if (!ge.isEmpty())
+		if (!ge.isEmpty() && !geAck)
 		{
-			out.add("Collect or cancel your GE offers: " + String.join(", ", ge.subList(0, Math.min(3, ge.size()))) + (ge.size() > 3 ? ", +" + (ge.size() - 3) + " more" : ""));
+			out.add("Collect or cancel your GE offers, or tick the box below to leave them up");
 		}
 		if (client.getItemContainer(InventoryID.BANK) == null)
 		{
@@ -398,7 +400,7 @@ public class BossLadderPlugin extends Plugin
 	}
 
 	/** Coins and items sitting in GE offers, not yet collected. */
-	private Map<Integer, Long> geItems()
+	private Map<Integer, Long> geItems(Attempt a)
 	{
 		Map<Integer, Long> m = new HashMap<>();
 		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
@@ -406,11 +408,16 @@ public class BossLadderPlugin extends Plugin
 		{
 			return m;
 		}
-		for (GrandExchangeOffer o : offers)
+		for (int slot = 0; slot < offers.length; slot++)
 		{
+			GrandExchangeOffer o = offers[slot];
 			if (o == null || o.getState() == GrandExchangeOfferState.EMPTY)
 			{
 				continue;
+			}
+			if (a != null && a.isPreOffer(slot, o.getItemId(), false))
+			{
+				continue; // left up from before the run: not part of it
 			}
 			int item = itemManager.canonicalize(o.getItemId());
 			if (isBuy(o.getState()))
@@ -450,7 +457,7 @@ public class BossLadderPlugin extends Plugin
 
 	private Map<Integer, Long> owned(Attempt a)
 	{
-		return Money.sum(inv, worn, a.bank, a.lootingBag, geItems());
+		return Money.sum(inv, worn, a.bank, a.lootingBag, geItems(a));
 	}
 
 	private boolean bankOpen()
@@ -577,7 +584,17 @@ public class BossLadderPlugin extends Plugin
 		for (int slot = 0; slot < offers.length; slot++)
 		{
 			GrandExchangeOffer o = offers[slot];
-			if (o == null || o.getState() == GrandExchangeOfferState.EMPTY)
+			boolean empty = o == null || o.getState() == GrandExchangeOfferState.EMPTY;
+			Map<Integer, Long> released = a.preOfferUpdate(slot, empty ? 0 : o.getItemId(), empty, empty ? 0 : o.getQuantitySold(), empty ? 0 : o.getSpent());
+			if (released != null)
+			{
+				log(a, "GE", "Collected a GE offer from before the run: " + names(released) + " set aside with the starting bank (keep it in the bank).");
+			}
+			if (!empty && a.isPreOffer(slot, o.getItemId(), false))
+			{
+				continue;
+			}
+			if (empty)
 			{
 				a.ge.remove(slot);
 				continue;
@@ -1027,28 +1044,37 @@ public class BossLadderPlugin extends Plugin
 			lastKillTick.clear();
 			closeAtTick = -1;
 			// Anything carried, worn or in GE offers at the start wasn't earned on the ladder.
-			Map<Integer, Long> carried = Money.sum(inv, worn, geItems());
-			long carriedValue = Attempt.value(carried, x -> price(a, x));
-			long invValue = Attempt.value(inv, x -> price(a, x)), wornValue = Attempt.value(worn, x -> price(a, x));
-			a.outside = carriedValue;
-			GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
-			if (offers != null)
+			GrandExchangeOffer[] startOffers = client.getGrandExchangeOffers();
+			List<String> leftUp = new ArrayList<>();
+			if (startOffers != null)
 			{
-				for (int i = 0; i < offers.length; i++)
+				for (int i = 0; i < startOffers.length; i++)
 				{
-					GrandExchangeOffer o = offers[i];
+					GrandExchangeOffer o = startOffers[i];
 					if (o != null && o.getState() != GrandExchangeOfferState.EMPTY)
 					{
-						a.ge.put(i, new long[]{o.getItemId(), o.getQuantitySold(), o.getSpent()});
+						a.preGe.put(i, Attempt.preOffer(o.getItemId(), itemManager.canonicalize(o.getItemId()), isBuy(o.getState()),
+							o.getPrice(), o.getTotalQuantity(), o.getQuantitySold(), o.getSpent()));
+						leftUp.add(o.getTotalQuantity() + " x " + name(o.getItemId()) + (isBuy(o.getState()) ? " buy" : " sell"));
 					}
 				}
 			}
+			geAck = false;
+			Map<Integer, Long> carried = Money.sum(inv, worn, geItems(a));
+			long carriedValue = Attempt.value(carried, x -> price(a, x));
+			long invValue = Attempt.value(inv, x -> price(a, x)), wornValue = Attempt.value(worn, x -> price(a, x));
+			a.outside = carriedValue;
 			a.rungStartTotal = a.currentTotal(owned(a), x -> price(a, x));
 			a.rungStartedAt = a.startedAt;
 			String rules = a.killsPerBoss + " kill(s) per boss; " + ladder.bossCount() + " bosses; wilderness " + onOff(config.wilderness())
 				+ ", raids " + onOff(config.raids()) + ", slayer-task bosses " + onOff(config.slayerBosses()) + ", group bosses " + onOff(config.groupBosses())
 				+ "; PvM death ends " + onOff(config.pvmDeathEnds()) + ", PK death ends " + onOff(config.pkDeathEnds()) + ", safe deaths end " + onOff(config.safeDeathsEnd());
 			log(a, "START", "Attempt #" + a.number + " started. Rules: " + rules + ". Starting bank: " + a.stash.size() + " items, not counted.");
+			if (!leftUp.isEmpty())
+			{
+				log(a, "GE", "Left " + leftUp.size() + " GE offer" + (leftUp.size() == 1 ? "" : "s") + " from before the run up (acknowledged): " + String.join(", ", leftUp)
+					+ ". Not part of the run; what they make joins the starting bank when collected.");
+			}
 			if (carriedValue > 0 || !carried.isEmpty())
 			{
 				ruleFlag(a, "START", "Started with items outside the bank (inventory " + Money.gp(invValue) + ", worn " + Money.gp(wornValue)
@@ -1124,6 +1150,16 @@ public class BossLadderPlugin extends Plugin
 				String where = to == null ? "" : " Old attempts were kept in " + to.getName() + ".";
 				clientThread.invokeLater(() -> chat("Reset: " + had + " attempt" + (had == 1 ? "" : "s") + " cleared, the next one is #1." + where));
 			});
+			dirty = true;
+			refresh();
+		});
+	}
+
+	void setGeAck(boolean ack)
+	{
+		clientThread.invokeLater(() ->
+		{
+			geAck = ack;
 			dirty = true;
 			refresh();
 		});
@@ -1412,6 +1448,9 @@ public class BossLadderPlugin extends Plugin
 		if (state != null && active() == null)
 		{
 			v.ready = notReady();
+			List<String> ge = geOffersText();
+			v.geOffers = ge.isEmpty() ? "" : String.join(", ", ge.subList(0, Math.min(3, ge.size()))) + (ge.size() > 3 ? ", +" + (ge.size() - 3) + " more" : "");
+			v.geAck = geAck;
 			if (v.ready.isEmpty())
 			{
 				v.hint = "";

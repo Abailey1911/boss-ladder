@@ -1,6 +1,7 @@
 package com.bossladder;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -165,5 +166,44 @@ public class AttemptTest
 		assertEquals("117%", Luck.percent(lk[0], lk[1]));
 		assertEquals(2, a.results.size());
 		assertEquals(35_000, a.lootTotal);
+	}
+
+	private static final int MAPLE = 1517;
+
+	/** A GE buy left up from before the run: no part of the totals, and its fill joins the starting bank. */
+	@Test
+	public void preRunBuyOfferJoinsTheStartingBank()
+	{
+		Attempt a = start(m(ItemID.COINS, 1_000_000));
+		// 200k maple logs at 50 each, 1000 already bought for 50k
+		a.preGe.put(3, Attempt.preOffer(MAPLE, MAPLE, true, 50, 200_000, 1_000, 50_000));
+		assertTrue(a.isPreOffer(3, MAPLE, false));
+		// more fills: still the same offer, nothing released
+		assertNull(a.preOfferUpdate(3, MAPLE, false, 5_000, 250_000));
+		// collected: 5000 logs bought and the 9.75M of unspent coins go back to the starting bank
+		Map<Integer, Long> out = a.preOfferUpdate(3, 0, true, 0, 0);
+		assertEquals(5_000L, (long) out.get(MAPLE));
+		assertEquals(50L * 200_000 - 250_000, (long) out.get(ItemID.COINS));
+		assertEquals(5_000L, (long) a.stash.get(MAPLE));
+		assertEquals(1_000_000L + 9_750_000L, (long) a.stash.get(ItemID.COINS));
+		assertTrue(a.preGe.isEmpty());
+		// once it is sitting in the bank it is not counted as run wealth, and nothing is charged
+		Map<Integer, Long> bank = m(ItemID.COINS, 10_750_000, MAPLE, 5_000);
+		assertEquals(0, a.currentTotal(bank, P));
+		assertTrue(a.useStash(bank, P, N).isEmpty());
+	}
+
+	@Test
+	public void preRunSellOfferJoinsTheStartingBank()
+	{
+		Attempt a = start(m());
+		a.preGe.put(0, Attempt.preOffer(WHIP, WHIP, false, 1_500_000, 2, 0, 0));
+		assertNull(a.preOfferUpdate(0, WHIP, false, 1, 1_480_000));
+		// slot reused for a run offer of something else: the old one was collected
+		Map<Integer, Long> out = a.preOfferUpdate(0, SHARK, false, 0, 0);
+		assertEquals(1L, (long) out.get(WHIP));
+		assertEquals(1_480_000L, (long) out.get(ItemID.COINS));
+		assertTrue(!a.isPreOffer(0, SHARK, false));
+		assertNull(a.preOfferUpdate(0, SHARK, false, 0, 0));
 	}
 }

@@ -76,6 +76,12 @@ final class Attempt
 	Map<Integer, Long> lootingBag = new HashMap<>();
 	/** GE slot -> {item, quantity done, gp done}, so fills while logged out still get logged. */
 	Map<Integer, long[]> ge = new HashMap<>();
+	/**
+	 * GE offers left up from before the run: slot -> {item, canonical item, buy 1/0, price, total, sold, spent}.
+	 * They are no part of the run; once a slot stops holding that offer (collected), everything it held
+	 * joins the starting bank.
+	 */
+	Map<Integer, long[]> preGe = new HashMap<>();
 	List<Flag> flags = new ArrayList<>();
 	long flaggedExcess;
 	boolean overBudgetFlagged;
@@ -130,6 +136,55 @@ final class Attempt
 				out.add(used + " x " + names.of(e.getKey()) + " (" + Money.gp(cost) + ")");
 			}
 		}
+		return out;
+	}
+
+	static long[] preOffer(int item, int canonical, boolean buy, long price, long total, long sold, long spent)
+	{
+		return new long[]{item, canonical, buy ? 1 : 0, price, total, sold, spent};
+	}
+
+	/** True while the slot still holds the pre-run offer (so the run leaves it alone). */
+	boolean isPreOffer(int slot, int itemNow, boolean empty)
+	{
+		long[] p = preGe.get(slot);
+		return p != null && !empty && p[0] == itemNow;
+	}
+
+	/**
+	 * A pre-run slot was looked at again. While it holds the same offer, its progress is noted. Once it
+	 * doesn't (collected, or replaced), what it last held goes into the starting bank. Returns the
+	 * items released, or null if the offer is still up (or the slot wasn't pre-run).
+	 */
+	Map<Integer, Long> preOfferUpdate(int slot, int itemNow, boolean empty, long sold, long spent)
+	{
+		long[] p = preGe.get(slot);
+		if (p == null)
+		{
+			return null;
+		}
+		if (!empty && p[0] == itemNow)
+		{
+			p[5] = sold;
+			p[6] = spent;
+			return null;
+		}
+		preGe.remove(slot);
+		Map<Integer, Long> out = new HashMap<>();
+		int item = (int) p[1];
+		boolean buy = p[2] == 1;
+		long price = p[3], total = p[4], done = p[5], gp = p[6];
+		if (buy)
+		{
+			Money.add(out, item, done);
+			Money.add(out, ItemID.COINS, Math.max(0, price * total - gp));
+		}
+		else
+		{
+			Money.add(out, item, total - done);
+			Money.add(out, ItemID.COINS, gp);
+		}
+		out.forEach((k, v) -> Money.add(stash, k, v));
 		return out;
 	}
 

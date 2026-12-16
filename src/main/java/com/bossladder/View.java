@@ -56,6 +56,9 @@ final class View
 	String hint = "";
 	/** Before an attempt: what still has to be deposited or collected. Empty when ready to start. */
 	List<String> ready = new ArrayList<>();
+	/** GE slots in use before an attempt ("120 x Monkfish buy, ..."), and whether the player agreed to leave them up. */
+	String geOffers = "";
+	boolean geAck;
 	long total;
 	long loot;
 	boolean lootIsLast;

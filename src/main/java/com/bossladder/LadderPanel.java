@@ -10,6 +10,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -76,6 +77,17 @@ class LadderPanel extends PluginPanel
 			}
 			sb.append("<br><font color='#999999'>Everything you own goes in the bank first: it's set aside, and anything taken back out counts against boss GP.</font></html>");
 			body.add(text(sb.toString(), new Color(240, 160, 60)));
+			body.add(Box.createVerticalStrut(6));
+		}
+		if (v.loggedIn && !v.active && !v.geOffers.isEmpty())
+		{
+			JCheckBox ack = new JCheckBox("<html>Leave my GE offers up (" + esc(v.geOffers) + "). I won't use them in the run: "
+				+ "what they make is set aside with my starting bank when I collect it.</html>", v.geAck);
+			ack.setFont(FontManager.getRunescapeSmallFont());
+			ack.setAlignmentX(Component.LEFT_ALIGNMENT);
+			ack.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, Integer.MAX_VALUE));
+			ack.addActionListener(e -> plugin.setGeAck(ack.isSelected()));
+			body.add(ack);
 			body.add(Box.createVerticalStrut(6));
 		}
 		else if (!v.hint.isEmpty() && !v.active)
