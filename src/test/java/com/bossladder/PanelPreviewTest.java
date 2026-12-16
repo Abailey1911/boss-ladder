@@ -66,12 +66,19 @@ public class PanelPreviewTest
 		v.flags.add(f);
 		v.recent.add("Took from the starting bank: 1 x Saradomin sword (90.5k), counted against boss GP");
 		v.recent.add("Bought 10 x Shark for 9.8k (GE)");
+		for (int i = 13; i >= 6; i--)
+		{
+			v.recent.add("Boss #" + i + " Deranged Archaeologist: loot 0, supplies 0");
+			v.recent.add("Skipped boss #" + i + " Deranged Archaeologist");
+		}
 		v.recent.add("Boss #3 Barrows: loot 210k, supplies 30.1k");
 
 		BufferedImage[] img = new BufferedImage[1];
+		LadderPanel[] lastPanel = new LadderPanel[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
 			LadderPanel p = new LadderPanel(null, null);
+			lastPanel[0] = p;
 			p.update(v);
 			open(p, "▸ Log & flags");
 			clickBoss(p, "#3");
@@ -82,6 +89,19 @@ public class PanelPreviewTest
 			p.printAll(g);
 			g.dispose();
 		});
+		// every wrapped line must get the full height of its lines (they were squished in game)
+		java.util.List<javax.swing.JTextArea> areas = new java.util.ArrayList<>();
+		collect(lastPanel[0], areas);
+		assertTrue("no wrapped text found", areas.size() > 10);
+		for (javax.swing.JTextArea t : areas)
+		{
+			if (t.isShowing() || t.getWidth() > 0)
+			{
+				int lines = t.getUI().getRootView(t).getView(0).getViewCount();
+				int need = lines * t.getFontMetrics(t.getFont()).getHeight();
+				assertTrue("squished: '" + t.getText() + "' has " + t.getHeight() + "px for " + lines + " lines", t.getHeight() >= need - 1);
+			}
+		}
 		File out = new File("build/panel-preview.png");
 		out.getParentFile().mkdirs();
 		ImageIO.write(img[0], "png", out);
@@ -152,6 +172,21 @@ public class PanelPreviewTest
 			if (k instanceof Container)
 			{
 				open((Container) k, prefix);
+			}
+		}
+	}
+
+	private static void collect(Container c, java.util.List<javax.swing.JTextArea> out)
+	{
+		for (Component k : c.getComponents())
+		{
+			if (k instanceof javax.swing.JTextArea)
+			{
+				out.add((javax.swing.JTextArea) k);
+			}
+			else if (k instanceof Container)
+			{
+				collect((Container) k, out);
 			}
 		}
 	}

@@ -15,6 +15,9 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.Scrollable;
+import java.awt.Rectangle;
 import javax.swing.SwingUtilities;
 import java.awt.Cursor;
 import java.awt.event.MouseAdapter;
@@ -238,9 +241,9 @@ class LadderPanel extends PluginPanel
 					{
 						JPanel p = new JPanel(new BorderLayout(4, 0));
 						p.setAlignmentX(Component.LEFT_ALIGNMENT);
-						p.add(text("<html><body style='width:" + (!f.approved && v.active ? 120 : 160) + "px'>" + esc(f.text) + "</body></html>",
-							f.approved ? Color.GRAY : new Color(240, 160, 60)), BorderLayout.CENTER);
-						if (!f.approved && v.active)
+						boolean canApprove = !f.approved && v.active;
+						p.add(wrap(f.text, f.approved ? Color.GRAY : new Color(240, 160, 60), PluginPanel.PANEL_WIDTH - (canApprove ? 70 : 16)), BorderLayout.CENTER);
+						if (canApprove)
 						{
 							JButton ok = new JButton("OK");
 							ok.setToolTipText("Approve: it was allowed (the approval is logged)");
@@ -254,7 +257,7 @@ class LadderPanel extends PluginPanel
 				}
 				else
 				{
-					JPanel lines = new JPanel();
+					JPanel lines = new LogList();
 					lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
 					for (String line : v.recent)
 					{
@@ -265,7 +268,7 @@ class LadderPanel extends PluginPanel
 					sp.setBorder(BorderFactory.createEmptyBorder());
 					sp.getVerticalScrollBar().setUnitIncrement(16);
 					sp.setAlignmentX(Component.LEFT_ALIGNMENT);
-					int h = Math.min(280, lines.getPreferredSize().height + 4);
+					int h = Math.min(280, lines.getPreferredSize().height + 6);
 					sp.setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH - 16, h));
 					sp.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, h));
 					// a rebuild (a new log line) keeps the place you scrolled to
@@ -411,9 +414,63 @@ class LadderPanel extends PluginPanel
 		JLabel dot = text("•", Color.LIGHT_GRAY);
 		dot.setVerticalAlignment(JLabel.TOP);
 		p.add(dot, BorderLayout.WEST);
-		p.add(text("<html><body style='width:155px'>" + esc(line) + "</body></html>", Color.LIGHT_GRAY), BorderLayout.CENTER);
-		p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
+		// the log list sits in a scroll pane with a scroll bar: about 190px for the text
+		p.add(wrap(line, Color.LIGHT_GRAY, PluginPanel.PANEL_WIDTH - 50), BorderLayout.CENTER);
 		return p;
+	}
+
+	/**
+	 * Text that wraps at the width it's given and is always as tall as its lines. Sized up front at a
+	 * likely width, so the first layout is already right; a different real width just rewraps it.
+	 */
+	private static JTextArea wrap(String s, Color c, int width)
+	{
+		JTextArea t = new JTextArea(s);
+		t.setFont(FontManager.getRunescapeSmallFont());
+		t.setForeground(c);
+		t.setOpaque(false);
+		t.setEditable(false);
+		t.setFocusable(false);
+		t.setLineWrap(true);
+		t.setWrapStyleWord(true);
+		t.setBorder(BorderFactory.createEmptyBorder());
+		t.setSize(new Dimension(width, 1));
+		t.setAlignmentX(Component.LEFT_ALIGNMENT);
+		return t;
+	}
+
+	/** The log list: as wide as its scroll pane (so lines wrap to it), as tall as its lines. */
+	private static final class LogList extends JPanel implements Scrollable
+	{
+		@Override
+		public Dimension getPreferredScrollableViewportSize()
+		{
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(Rectangle r, int orientation, int direction)
+		{
+			return 16;
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(Rectangle r, int orientation, int direction)
+		{
+			return Math.max(16, r.height - 16);
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth()
+		{
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight()
+		{
+			return false;
+		}
 	}
 
 	/** A one-line button that opens and closes the section under it. */

@@ -14,25 +14,28 @@ public interface BossLadderConfig extends Config
 	@ConfigSection(name = "Ladder rules", description = "Kills per boss and what ends an attempt. Changes apply from the next attempt.", position = 0)
 	String rules = "rules";
 
-	@ConfigSection(name = "Bosses", description = "Which bosses are on the ladder. Changes apply from the next attempt.", position = 1, closedByDefault = true)
+	@ConfigSection(name = "Run boxes", description = "The boss and money boxes on screen", position = 1)
+	String display = "display";
+
+	@ConfigSection(name = "Bosses", description = "Which bosses are on the ladder. Changes apply from the next attempt.", position = 2, closedByDefault = true)
 	String bosses = "bosses";
 
-	@ConfigSection(name = "Bosses: Wilderness", description = "Wilderness bosses on the ladder", position = 2, closedByDefault = true)
+	@ConfigSection(name = "Bosses: Wilderness", description = "Wilderness bosses on the ladder", position = 3, closedByDefault = true)
 	String bossesWilderness = "bossesWilderness";
 
-	@ConfigSection(name = "Bosses: raids", description = "Raids on the ladder, soloed", position = 3, closedByDefault = true)
+	@ConfigSection(name = "Bosses: raids", description = "Raids on the ladder, soloed", position = 4, closedByDefault = true)
 	String bossesRaids = "bossesRaids";
 
-	@ConfigSection(name = "Bosses: Slayer task", description = "Bosses only fought on a Slayer task (off by default)", position = 4, closedByDefault = true)
+	@ConfigSection(name = "Bosses: Slayer task", description = "Bosses only fought on a Slayer task (off by default)", position = 5, closedByDefault = true)
 	String bossesSlayer = "bossesSlayer";
 
-	@ConfigSection(name = "Bosses: need an item", description = "Bosses that need an item or setup first (off by default)", position = 5, closedByDefault = true)
+	@ConfigSection(name = "Bosses: need an item", description = "Bosses that need an item or setup first (off by default)", position = 6, closedByDefault = true)
 	String bossesExtra = "bossesExtra";
 
-	@ConfigSection(name = "Proof", description = "Screenshots kept with each attempt", position = 6)
+	@ConfigSection(name = "Proof", description = "Screenshots kept with each attempt", position = 7)
 	String proof = "proof";
 
-	@ConfigSection(name = "Discord", description = "Post the run to a Discord channel as it happens", position = 7, closedByDefault = true)
+	@ConfigSection(name = "Discord", description = "Post the run to a Discord channel as it happens", position = 8, closedByDefault = true)
 	String discord = "discord";
 
 	@ConfigItem(keyName = "killsPerBoss", name = "Kills per boss", description = "Kills of each boss before the ladder moves on. The usual rule is one: any extra kill is flagged", section = rules, position = 0)
@@ -74,13 +77,13 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "showOverlay", name = "Show the run boxes", description = "Boss number, current total, loot and supplies on screen", position = 3)
+	@ConfigItem(keyName = "showOverlay", name = "Show the run boxes", description = "Boss number, current total, loot and supplies on screen", section = display, position = 0)
 	default boolean showOverlay()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small suits stretched mode, which scales overlays up", position = 4)
+	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small suits stretched mode, which scales overlays up", section = display, position = 1)
 	default OverlaySize overlaySize()
 	{
 		return OverlaySize.SMALL;
