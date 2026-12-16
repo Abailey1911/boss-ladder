@@ -235,6 +235,25 @@ final class Ladder
 	/** Rebuilds a ladder from saved boss names (unknown names are skipped). */
 	static Ladder of(List<String> names)
 	{
+		return of(names, false);
+	}
+
+	/**
+	 * The ladder an attempt was played on. Attempts from the build that had each Dagannoth King on his
+	 * own rung finished them as separate rungs; their saved rung numbers only fit that layout.
+	 */
+	static Ladder forAttempt(Attempt a)
+	{
+		boolean apart = false;
+		for (Attempt.RungResult r : a.results)
+		{
+			apart |= r.title != null && r.title.startsWith("Dagannoth ") && !r.title.equals("Dagannoth Kings");
+		}
+		return of(a.ladder, apart);
+	}
+
+	static Ladder of(List<String> names, boolean noGroups)
+	{
 		List<Rung> rungs = new ArrayList<>();
 		List<Boss> cur = null;
 		int number = 1, first = 1;
@@ -245,7 +264,7 @@ final class Ladder
 			{
 				continue;
 			}
-			if (cur != null && b.group != null && b.group.equals(cur.get(0).group))
+			if (!noGroups && cur != null && b.group != null && b.group.equals(cur.get(0).group))
 			{
 				cur.add(b);
 			}

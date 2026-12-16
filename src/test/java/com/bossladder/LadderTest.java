@@ -138,4 +138,24 @@ public class LadderTest
 		assertEquals("4.2k", Money.gp(4_200));
 		assertEquals("1k", Money.gp(1_000));
 	}
+
+	/** An attempt saved while each king had his own rung still loads with that layout (it crashed the panel). */
+	@Test
+	public void oldAttemptsKeepTheirLayout()
+	{
+		Attempt a = new Attempt();
+		a.ladder = Ladder.pick(Ladder::onByDefault);
+		Ladder grouped = Ladder.forAttempt(a);
+		Ladder.Rung prime = grouped.rungOf("Dagannoth Prime");
+		assertEquals(3, prime.bosses.size());
+		Attempt.RungResult r = new Attempt.RungResult();
+		r.index = prime.index;
+		r.title = "Dagannoth Prime";
+		a.results.add(r);
+		Ladder apart = Ladder.forAttempt(a);
+		assertEquals(1, apart.rungOf("Dagannoth Prime").bosses.size());
+		assertEquals(grouped.rungs().size() + 2, apart.rungs().size());
+		r.title = "Dagannoth Kings";
+		assertEquals(grouped.rungs().size(), Ladder.forAttempt(a).rungs().size());
+	}
 }

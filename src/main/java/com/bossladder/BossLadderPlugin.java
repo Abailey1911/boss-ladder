@@ -223,7 +223,7 @@ public class BossLadderPlugin extends Plugin
 				}
 				state = loaded;
 				Attempt a = state.current;
-				ladder = a != null ? Ladder.of(a.ladder) : null;
+				ladder = a != null ? Ladder.forAttempt(a) : null;
 				if (a != null && a.active())
 				{
 					reconcileGe();
@@ -1028,7 +1028,7 @@ public class BossLadderPlugin extends Plugin
 		s.bossCount = ladder.bossCount();
 		for (Attempt.RungResult r : a.results)
 		{
-			s.bossesDone += ladder.rungs().get(r.index).bosses.size();
+			s.bossesDone += r.index < ladder.rungs().size() ? ladder.rungs().get(r.index).bosses.size() : 1;
 			s.splits.add(r.killedAt - a.startedAt);
 			s.lastBoss = r.number + " " + r.title;
 		}
@@ -1415,7 +1415,7 @@ public class BossLadderPlugin extends Plugin
 			List<Ladder.Rung> rungs = ladder.rungs();
 			for (Attempt.RungResult r : a.results)
 			{
-				v.bossesDone += rungs.get(r.index).bosses.size();
+				v.bossesDone += r.index < rungs.size() ? rungs.get(r.index).bosses.size() : 1;
 			}
 			long ran = (a.active() ? System.currentTimeMillis() : a.endedAt) - a.startedAt;
 			v.elapsed = Money.duration(ran);
@@ -1523,7 +1523,7 @@ public class BossLadderPlugin extends Plugin
 				sp.other = r.used.isEmpty() ? 0 : r.supplies - usedValue;
 				if (r.index < ladder.rungs().size())
 				{
-					sp.icon = icons.getOrDefault(ladder.rungs().get(r.index).bosses.get(0).name, 0);
+					sp.icon = icons.getOrDefault(bossName, 0);
 				}
 				v.splits.add(sp);
 			}
