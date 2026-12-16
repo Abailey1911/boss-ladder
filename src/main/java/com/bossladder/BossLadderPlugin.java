@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -314,6 +315,16 @@ public class BossLadderPlugin extends Plugin
 
 	private Map<Integer, Long> canon(ItemContainer c)
 	{
+		return canon(c, null);
+	}
+
+	/**
+	 * A container's items, noted and unnoted together. Bank placeholders are left out (they canonicalize
+	 * to the real item, so taking the last of something would look like nothing happened); their items go
+	 * in placeholders when that's given.
+	 */
+	private Map<Integer, Long> canon(ItemContainer c, Set<Integer> placeholders)
+	{
 		Map<Integer, Long> m = new HashMap<>();
 		if (c == null)
 		{
@@ -323,6 +334,14 @@ public class BossLadderPlugin extends Plugin
 		{
 			if (it.getId() <= 0 || it.getQuantity() <= 0)
 			{
+				continue;
+			}
+			if (itemManager.getItemComposition(it.getId()).getPlaceholderTemplateId() != -1)
+			{
+				if (placeholders != null)
+				{
+					placeholders.add(itemManager.canonicalize(it.getId()));
+				}
 				continue;
 			}
 			Money.add(m, itemManager.canonicalize(it.getId()), it.getQuantity());
@@ -506,14 +525,29 @@ public class BossLadderPlugin extends Plugin
 			{
 				return;
 			}
-			Map<Integer, Long> now = canon(e.getItemContainer());
+			Set<Integer> placeholders = new HashSet<>();
+			Map<Integer, Long> now = canon(e.getItemContainer(), placeholders);
 			if (id == InventoryID.LOOTING_BAG)
 			{
 				a.lootingBag = now;
 			}
 			else
 			{
-				log.debug("Boss Ladder: bank changed, {} item kinds (starting bank {})", now.size(), a.stash.size());
+				log.debug("Boss Ladder: bank changed, {} item kinds, {} placeholders (starting bank {})", now.size(), placeholders.size(), a.stash.size());
+				if (a.bankVersion == 0)
+				{
+					// saved before placeholders were left out: drop them from the starting bank quietly
+					int dropped = 0;
+					for (Integer p : placeholders)
+					{
+						if (!now.containsKey(p) && a.stash.remove(p) != null)
+						{
+							dropped++;
+						}
+					}
+					a.bankVersion = 1;
+					log(a, "INFO", "Starting bank corrected: " + dropped + " bank placeholders had been counted as items");
+				}
 				a.bank = now;
 				long before = a.outside;
 				List<String> used = a.useStash(now, x -> price(a, x), this::name);
@@ -551,6 +585,72 @@ public class BossLadderPlugin extends Plugin
 			return;
 		}
 		dirty = true;
+	}
+
+	private static final Pattern DOSE = Pattern.compile("^(.+?)\\s*\\(([1-6])\\)$");
+	private Map<Integer, Long> lastHeld;
+	private boolean bankWasOpen;
+
+	/**
+	 * Potion storage isn't in the bank's item list, so while the bank is open a potion that turns up in
+	 * (or leaves) the inventory without the bank changing came out of (or went into) potion storage.
+	 * The bank interface is open, so nothing else (drinking, loot) can move it.
+	 */
+	private void potionStorageCheck(Attempt a)
+	{
+		Widget w = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		boolean open = a != null && w != null && !w.isHidden();
+		Map<Integer, Long> held = a == null ? null : Money.sum(inv, worn, a.bank, a.lootingBag);
+		if (open && bankWasOpen && lastHeld != null)
+		{
+			Map<String, long[]> byPotion = new LinkedHashMap<>(); // potion -> {doses, gp per dose}
+			Set<Integer> ids = new HashSet<>(held.keySet());
+			ids.addAll(lastHeld.keySet());
+			for (int id : ids)
+			{
+				long d = held.getOrDefault(id, 0L) - lastHeld.getOrDefault(id, 0L);
+				if (d == 0)
+				{
+					continue;
+				}
+				Matcher m = DOSE.matcher(name(id));
+				if (!m.matches())
+				{
+					continue;
+				}
+				int dose = Integer.parseInt(m.group(2));
+				long[] p = byPotion.computeIfAbsent(m.group(1), k -> new long[2]);
+				p[0] += d * dose;
+				p[1] = Math.max(p[1], price(a, id) / dose);
+			}
+			for (Map.Entry<String, long[]> p : byPotion.entrySet())
+			{
+				long doses = p.getValue()[0];
+				if (doses == 0)
+				{
+					continue;
+				}
+				long[] r = a.potionMoved(p.getKey(), doses, p.getValue()[1]);
+				String what = Math.abs(doses) + " doses of " + p.getKey();
+				if (r[0] > 0)
+				{
+					ruleFlag(a, "outside", "Took from potion storage (stored before the run): " + what + " (" + Money.gp(r[0]) + "), counted against boss GP"
+						+ ". You owe your bank " + Money.gp(a.owed) + ": deposit that in coins and press Pay back", r[0]);
+				}
+				else if (r[1] > 0)
+				{
+					log(a, "PUTBACK", "Put back in potion storage: " + what + ", " + Money.gp(r[1]) + " no longer counted against boss GP");
+				}
+				else
+				{
+					log(a, "POTIONS", (doses > 0 ? "Took the run's own " : "Stored the run's ") + what + (doses > 0 ? " from" : " in") + " potion storage");
+				}
+				dirty = true;
+				requestSave();
+			}
+		}
+		lastHeld = held;
+		bankWasOpen = open;
 	}
 
 	/** Coins went down and items came in, with the bank shut: a shop (or chest) purchase. */
@@ -713,6 +813,7 @@ public class BossLadderPlugin extends Plugin
 	{
 		tick++;
 		Attempt a = active();
+		potionStorageCheck(a);
 		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick)
 		{
 			closeRung(a);
@@ -1115,8 +1216,9 @@ public class BossLadderPlugin extends Plugin
 			Map<String, java.util.function.BooleanSupplier> toggles = BossToggles.of(config);
 			a.ladder = Ladder.pick(n -> toggles.containsKey(n) ? toggles.get(n).getAsBoolean() : Ladder.onByDefault(n));
 			a.killsPerBoss = config.killsPerBoss();
-			a.bank = canon(bankNow);
+			a.bank = canon(bankNow, new HashSet<>());
 			a.stash = new HashMap<>(a.bank);
+			a.bankVersion = 1;
 			a.lootingBag = new HashMap<>();
 			state.current = a;
 			ladder = Ladder.of(a.ladder);

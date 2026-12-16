@@ -1,5 +1,6 @@
 package com.bossladder;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -285,5 +286,31 @@ public class AttemptTest
 		java.util.List<String> used = a.useStash(m(), P, N);
 		assertEquals(1, used.size());
 		assertTrue(used.get(0), used.get(0).contains("no GE price"));
+	}
+
+	/** Potion storage: the run's own doses come back free; doses stored before the run are charged and owed. */
+	@Test
+	public void potionStorage()
+	{
+		Attempt a = start(m());
+		// 8 doses out that were there before the run: charged and owed
+		assertArrayEquals(new long[]{8_000, 0}, a.potionMoved("Super combat potion", 8, 1_000));
+		assertEquals(8_000, a.outside);
+		assertEquals(8_000, a.owed);
+		// 4 back in: refunded
+		assertArrayEquals(new long[]{0, 4_000}, a.potionMoved("Super combat potion", -4, 1_000));
+		assertEquals(4_000, a.owed);
+		// 6 more in: 4 refund the rest, 2 are the run's own, still counted in the total
+		Map<Integer, Long> none = m();
+		long before = a.currentTotal(none, P);
+		a.potionMoved("Super combat potion", -6, 1_000);
+		assertEquals(0, a.owed);
+		assertEquals(0, a.outside);
+		assertEquals(2_000, a.potionValue);
+		assertEquals(before + 4_000 + 2_000, a.currentTotal(none, P));
+		// the run's own 2 come out free, the next 1 is charged
+		assertArrayEquals(new long[]{1_000, 0}, a.potionMoved("Super combat potion", 3, 1_000));
+		assertEquals(0, a.potionValue);
+		assertEquals(1_000, a.owed);
 	}
 }

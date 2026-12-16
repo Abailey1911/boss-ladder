@@ -70,6 +70,16 @@ final class Attempt
 	Map<Integer, long[]> taken = new HashMap<>();
 	/** What the run owes the starting bank for things taken out of it, until paid back in coins or put back. */
 	long owed;
+	/**
+	 * Potion storage. Its contents aren't in the bank's item list, so it's tracked by doses as potions go
+	 * in and out while banking: the run's own doses stored there (and their value), and doses taken from
+	 * what was stored before the run ({doses, gp per dose}), which are charged like the starting bank.
+	 */
+	Map<String, Long> potionDoses = new HashMap<>();
+	long potionValue;
+	Map<String, long[]> potionTaken = new HashMap<>();
+	/** 1 once bank placeholders are left out of the bank (older saves counted them as the item). */
+	int bankVersion;
 	long outside;
 	long lootTotal;
 	long rungLoot;
@@ -150,7 +160,7 @@ final class Attempt
 			{
 				stash.put(e.getKey(), have);
 			}
-			// untradeables (Masori (f), a fire cape) have no price but taking them is still flagged
+			// untradeables (a fire cape, a quest item) have no price but taking them is still flagged
 			out.add(used + " x " + names.of(e.getKey()) + " (" + (cost > 0 ? Money.gp(cost) : "no GE price") + ")");
 		}
 		return out;
@@ -208,7 +218,63 @@ final class Attempt
 		outside -= pay;
 		owed -= pay;
 		taken.clear();
+		potionTaken.clear();
 		return pay;
+	}
+
+	/**
+	 * Doses of a potion moved between the inventory and potion storage while banking: positive came out,
+	 * negative went in. The run's own stored doses come out first; anything beyond them was stored before
+	 * the run and is charged (and owed). Doses going in refund earlier charges first, then are kept as the
+	 * run's. Returns {gp charged, gp refunded}.
+	 */
+	long[] potionMoved(String potion, long doses, long perDose)
+	{
+		long charged = 0, refunded = 0;
+		if (doses > 0)
+		{
+			long mine = Math.min(doses, potionDoses.getOrDefault(potion, 0L));
+			if (mine > 0)
+			{
+				potionDoses.merge(potion, -mine, Long::sum);
+				potionDoses.remove(potion, 0L);
+				potionValue = Math.max(0, potionValue - mine * perDose);
+			}
+			long rest = doses - mine;
+			if (rest > 0)
+			{
+				charged = rest * perDose;
+				outside += charged;
+				owed += charged;
+				long[] t = potionTaken.computeIfAbsent(potion, k -> new long[]{0, perDose});
+				t[0] += rest;
+				t[1] = perDose;
+			}
+		}
+		else if (doses < 0)
+		{
+			long in = -doses;
+			long[] t = potionTaken.get(potion);
+			long back = t == null ? 0 : Math.min(in, t[0]);
+			if (back > 0)
+			{
+				refunded = back * t[1];
+				t[0] -= back;
+				if (t[0] == 0)
+				{
+					potionTaken.remove(potion);
+				}
+				outside -= refunded;
+				owed = Math.max(0, owed - refunded);
+			}
+			long rest = in - back;
+			if (rest > 0)
+			{
+				potionDoses.merge(potion, rest, Long::sum);
+				potionValue += rest * perDose;
+			}
+		}
+		return new long[]{charged, refunded};
 	}
 
 	static long[] preOffer(int item, int canonical, boolean buy, long price, long total, long sold, long spent)
@@ -267,7 +333,7 @@ final class Attempt
 
 	long currentTotal(Map<Integer, Long> owned, Prices p)
 	{
-		return value(owned, p) - value(stash, p) - outside;
+		return value(owned, p) - value(stash, p) - outside + potionValue;
 	}
 
 	long gp(Map<Integer, Long> owned)
