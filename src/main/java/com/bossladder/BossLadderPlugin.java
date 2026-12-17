@@ -621,6 +621,7 @@ public class BossLadderPlugin extends Plugin
 			{
 				shopCheck(a, inv, now);
 				foundCheck(a, inv, now);
+				crabCheck(inv, now);
 			}
 			inv = now;
 		}
@@ -783,25 +784,91 @@ public class BossLadderPlugin extends Plugin
 		}
 		lastHeld = held;
 		bankWasOpen = open;
-		if (a != null && !open)
-		{
-			bankClosed(a);
-		}
 	}
 
-	/** One flag for a banking trip's withdrawals, with the total owed, once the bank is shut. */
-	private void bankClosed(Attempt a)
+	private static final String CRAB = "Gemstone Crab";
+	private static final String CRAB_DONE = "You gained enough understanding of the crab to mine from its remains";
+	/** While the crab's shell is being mined: until which tick, the last tick something came in, and what did. */
+	private int crabUntil = -1, crabLastGain = -1;
+	private final Map<Integer, Long> crabGot = new HashMap<>();
+
+	/** What mining the shell brings into the inventory is the crab's loot (gems put straight in an open gem bag aren't seen). */
+	private void crabCheck(Map<Integer, Long> before, Map<Integer, Long> after)
 	{
-		long[] gp = new long[1];
-		List<String> lines = a.unflaggedWithdrawals(this::name, gp);
-		if (lines.isEmpty())
+		if (crabUntil < 0 || bankOpen())
 		{
 			return;
 		}
-		ruleFlag(a, "outside", "Took from the starting bank: " + String.join(", ", lines) + ", counted against boss GP"
-			+ (a.owed > 0 ? ". You owe your bank " + Money.gp(a.owed) + " in total: deposit that in coins and press Pay back" : ""), gp[0]);
-		dirty = true;
+		for (Map.Entry<Integer, Long> e : after.entrySet())
+		{
+			long d = e.getValue() - before.getOrDefault(e.getKey(), 0L);
+			if (d > 0 && e.getKey() != ItemID.COINS)
+			{
+				Money.add(crabGot, e.getKey(), d);
+				crabLastGain = tick;
+			}
+		}
+	}
+
+	/** Mining's over (nothing new for a while, or the shell's long gone): the crab's loot goes in as one drop. */
+	private void crabTick(Attempt a)
+	{
+		if (crabUntil < 0 || (tick < crabUntil && (crabLastGain < 0 || tick - crabLastGain < 25)))
+		{
+			return;
+		}
+		crabUntil = -1;
+		List<ItemStack> items = new ArrayList<>();
+		crabGot.forEach((k, v) -> items.add(new ItemStack(k, (int) Math.min(Integer.MAX_VALUE, v))));
+		crabGot.clear();
+		if (a != null)
+		{
+			onLoot(CRAB, items);
+		}
+	}
+
+	/**
+	 * A boss is starting (first attack on it, or its kill or loot if that comes first): carrying anything taken
+	 * out of the starting bank into it is the one thing flagged (and posted). Taking things out and putting them
+	 * back, or teleports, aren't.
+	 */
+	private void startCheck(Attempt a, Ladder.Rung r)
+	{
+		if (a.checkedRung == r.index)
+		{
+			return;
+		}
+		a.checkedRung = r.index;
+		Map<Integer, Long> carried = Money.sum(inv, worn, a.lootingBag);
+		List<String> held = new ArrayList<>();
+		long gp = 0;
+		for (Map.Entry<Integer, long[]> e : a.taken.entrySet())
+		{
+			long n = Math.min(e.getValue()[0], carried.getOrDefault(e.getKey(), 0L));
+			if (n <= 0 || e.getKey() == ItemID.COINS || freeTeleport(e.getKey()))
+			{
+				continue;
+			}
+			gp += n * e.getValue()[1];
+			held.add(n + " x " + name(e.getKey()) + (e.getValue()[1] > 0 ? " (" + Money.gp(n * e.getValue()[1]) + ")" : ""));
+		}
+		if (held.isEmpty())
+		{
+			return;
+		}
+		String text = "Started Boss " + r.number() + " " + r.title() + " carrying items from the starting bank: " + String.join(", ", held);
+		ruleFlag(a, "HELD", text, gp);
+		if (webhookOn())
+		{
+			poster.post(config.webhookUrl(), who(a) + "Attempt #" + a.number + " · flagged", text + flagNote(a), 0xE67E22, null);
+		}
 		requestSave();
+	}
+
+	/** "Pho K · " before a post's title, once the player's name is known. */
+	private static String who(Attempt a)
+	{
+		return a.player == null || a.player.isEmpty() ? "" : a.player + " · ";
 	}
 
 	/** Coins went down and items came in, with the bank shut: a shop (or chest) purchase. */
@@ -1053,10 +1120,19 @@ public class BossLadderPlugin extends Plugin
 		{
 			return;
 		}
-		String boss = Money.killCountBoss(Text.removeTags(e.getMessage()));
+		String plain = Text.removeTags(e.getMessage());
+		String boss = Money.killCountBoss(plain);
 		if (boss != null)
 		{
 			onKill(boss);
+		}
+		else if (plain.startsWith(CRAB_DONE))
+		{
+			// the Gemstone Crab has no kill count or drop: it burrows, and the top damage dealers mine its shell
+			onKill(CRAB);
+			crabUntil = tick + 300;
+			crabLastGain = -1;
+			crabGot.clear();
 		}
 	}
 
@@ -1092,6 +1168,15 @@ public class BossLadderPlugin extends Plugin
 		{
 			lastPkTick = tick;
 		}
+		Attempt a = active();
+		if (a != null && me != null && e.getSource() == me && e.getTarget() instanceof NPC)
+		{
+			Ladder.Rung r = ladder.rungOf(e.getTarget().getName());
+			if (r != null && r.index == a.rung && a.closingRung < 0)
+			{
+				startCheck(a, r);
+			}
+		}
 	}
 
 	@Subscribe
@@ -1108,9 +1193,15 @@ public class BossLadderPlugin extends Plugin
 	{
 		tick++;
 		Attempt a = active();
+		if (a != null && a.player == null && client.getLocalPlayer() != null && client.getLocalPlayer().getName() != null)
+		{
+			a.player = Text.sanitize(client.getLocalPlayer().getName());
+			requestSave();
+		}
+		crabTick(a);
 		geToBank(a);
 		potionStorageCheck(a);
-		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick)
+		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick && crabUntil < 0)
 		{
 			closeRung(a);
 		}
@@ -1175,6 +1266,7 @@ public class BossLadderPlugin extends Plugin
 		long now = System.currentTimeMillis();
 		if (r.index == a.rung)
 		{
+			startCheck(a, r);
 			if (a.closingRung >= 0)
 			{
 				closeRung(a);
@@ -1216,6 +1308,11 @@ public class BossLadderPlugin extends Plugin
 		if (named != null)
 		{
 			bringUp(a, named.name);
+			Ladder.Rung nr = ladder.rungOf(name);
+			if (nr != null && nr.index == a.rung && a.closingRung < 0)
+			{
+				startCheck(a, nr);
+			}
 		}
 		// Raid modes share a loot name: prefer the rung being fought (or just finished) when it fits.
 		Ladder.Rung r = null;
@@ -1289,8 +1386,8 @@ public class BossLadderPlugin extends Plugin
 		long total = a.currentTotal(owned(a), x -> price(a, x)) + value;
 		if (config.shotDrops() || webhookOn())
 		{
-			shot(a, "drop", "Attempt #" + a.number + " · Boss " + r.number() + " " + r.title(),
-				"Loot **" + Money.gp(value) + "** · Total " + Money.gp(total) + "\n" + String.join("\n", lines), 0x3FAE5A, true, 2);
+			shot(a, "drop", who(a) + "Attempt #" + a.number + " · Boss " + r.number() + " " + r.title() + " · " + Money.gp(value) + " gp",
+				"Loot **" + Money.gp(value) + "** · Total " + Money.gp(total) + flagNote(a) + "\n" + String.join("\n", lines), 0x3FAE5A, true, 2);
 		}
 		dirty = true;
 		requestSave();
@@ -1371,18 +1468,7 @@ public class BossLadderPlugin extends Plugin
 		}
 		log(a, "SPLIT", "Boss " + res.number + " " + res.title + ": loot " + Money.gp(res.loot) + ", supplies " + Money.gp(res.supplies)
 			+ (res.expected > 0 ? ", expected " + Money.gp(res.expected) + " (luck " + Luck.percent(res.loot, res.expected) + ")" : ""));
-		if (counts && webhookOn())
-		{
-			long[] lk = a.luck();
-			String overall = Luck.percent(lk[0], lk[1]);
-			// text only: the summary is sent when the boss is closed out (often later, at the bank), so a
-			// screenshot then shows nothing to do with the boss; the drop post already has the kill
-			poster.post(config.webhookUrl(), "Attempt #" + a.number + " · Boss " + res.number + " " + res.title + " done",
-				"Loot " + Money.gp(res.loot) + (res.expected > 0 ? " (expected " + Money.gp(res.expected) + ", luck " + Luck.percent(res.loot, res.expected) + ")" : "")
-					+ "\nSupplies " + Money.gp(Math.max(0, res.supplies)) + " · time " + Money.duration(res.killedAt - a.startedAt)
-					+ "\nCurrent total " + Money.gp(total) + " · GP " + Money.gp(a.gp(owned)) + (overall.isEmpty() ? "" : " · run luck " + overall) + flagNote(a),
-				0x3498DB, null);
-		}
+		// no Discord post: the drop post at the kill already has the loot and running total
 		if (res.index == ladder.rungs().size() - 1)
 		{
 			end(a, "Finished the ladder!");
@@ -1417,7 +1503,7 @@ public class BossLadderPlugin extends Plugin
 		// so it isn't posted twice
 		if (!ends && (config.shotDeaths() || webhookOn()))
 		{
-			shot(a, "death", "Attempt #" + a.number + " · death", text, 0xC0392B, true, 0);
+			shot(a, "death", "Attempt #" + a.number + " · death", text, 0xC0392B, false, 0);
 		}
 		if (ends)
 		{
@@ -1479,7 +1565,7 @@ public class BossLadderPlugin extends Plugin
 		log(a, "END", "Attempt #" + a.number + " over: " + reason + ". " + s.bossesDone + "/" + s.bossCount + " bosses, loot " + Money.gp(a.lootTotal) + ", total " + Money.gp(total));
 		if (webhookOn())
 		{
-			shot(a, "end", "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total) + flagNote(a), 0x7F8C8D, true, 0);
+			shot(a, "end", who(a) + "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total) + flagNote(a), 0x7F8C8D, true, 0);
 		}
 		chat("Attempt #" + a.number + " over: " + reason);
 		saveNow();
@@ -1581,7 +1667,7 @@ public class BossLadderPlugin extends Plugin
 					+ "): " + Money.gp(carriedValue) + " counted against boss GP", carriedValue);
 			}
 			Ladder.Rung first = ladder.rungs().get(0);
-			shot(a, "start", "Attempt #" + a.number + " started", "First boss: " + first.number() + " " + first.title() + "\n" + rules, 0xE0B84A, true, 0);
+			shot(a, "start", "Attempt #" + a.number + " started", "First boss: " + first.number() + " " + first.title() + "\n" + rules, 0xE0B84A, false, 0);
 			chat("Attempt #" + a.number + " started. First boss: " + first.number() + " " + first.title() + ".");
 			saveNow();
 			dirty = true;

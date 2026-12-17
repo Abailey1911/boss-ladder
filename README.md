@@ -27,10 +27,12 @@ each, and gear up only with what the bosses drop.
 - **Proof**: a screenshot of every boss drop and death, and a log where each line carries
   the hash of the line before it, so edits show up ("Check log" in the panel also checks every screenshot against the hash logged with it, and
   that no lines were cut off the end).
-- **Flags**: kills out of order, extra kills, loot from the wrong boss, clue rewards from clues no
-  ladder boss dropped, wealth that came from nowhere, and spending more than the bosses gave.
-- **Discord** (optional): post drops, each finished boss (loot, supplies, time, luck) and deaths
-  to a channel webhook as they happen. Rule flags stay in the log; the posts show how many are open.
+- **Flags**: starting a boss carrying something taken out of the starting bank (taking it out and
+  putting it back isn't flagged), kills out of order, extra kills, loot from the wrong boss, clue rewards
+  from clues no ladder boss dropped, wealth that came from nowhere, and spending more than the bosses gave.
+- **Discord** (optional): each boss's drop ("Pho K · Attempt #2 · Boss #1 Brutus · 348 gp", with a
+  screenshot), the end of an attempt, and a flag when a boss is started carrying starting-bank items.
+  Everything else stays in the log; the posts show how many flags are open.
 
 Crystal shards are valued at what they make as divine super combat potions, so Gauntlet and Zalcano
 shards count as loot.

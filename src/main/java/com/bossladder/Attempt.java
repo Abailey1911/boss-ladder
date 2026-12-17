@@ -104,6 +104,10 @@ final class Attempt
 	Map<Integer, Long> prices = new HashMap<>();
 	Map<Integer, Long> bank = new HashMap<>();
 	Map<Integer, Long> lootingBag = new HashMap<>();
+	/** The player's name, for the Discord posts. */
+	String player;
+	/** The last boss (rung index) checked at its start for starting-bank items being carried. */
+	int checkedRung = -1;
 	/** GE slot -> {item, quantity done, gp done}, so fills while logged out still get logged. */
 	Map<Integer, long[]> ge = new HashMap<>();
 	/**
