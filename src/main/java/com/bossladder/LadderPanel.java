@@ -22,8 +22,13 @@ import javax.swing.SwingUtilities;
 import java.awt.Cursor;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
@@ -48,6 +53,14 @@ class LadderPanel extends PluginPanel
 	/** Boss rows opened to show their breakdown, by number ("#4"). */
 	private final Set<String> openBosses = new HashSet<>();
 	private View last = new View();
+	/**
+	 * The slow parts of the panel (boss rows, flags, the log, past attempts), kept between updates and
+	 * built again only when what they show changed. Rebuilding them all on every update (eating changes
+	 * the supplies line) froze the client's Swing thread for ~90 ms with a full log: the game stuttered.
+	 */
+	private final Map<String, Object[]> parts = new HashMap<>();
+	/** The log shows this many of the newest lines; the full log stays in the attempt's file. */
+	static final int LOG_SHOWN = 100;
 
 	LadderPanel(BossLadderPlugin plugin, ItemManager itemManager)
 	{
@@ -209,17 +222,7 @@ class LadderPanel extends PluginPanel
 
 			if (!v.splits.isEmpty())
 			{
-				body.add(heading("Bosses done" + (v.pb.isEmpty() ? "" : " · " + v.pb)));
-				for (int i = v.splits.size() - 1; i >= 0; i--)
-				{
-					View.Split sp = v.splits.get(i);
-					body.add(bossRow(sp));
-					if (openBosses.contains(sp.number))
-					{
-						body.add(breakdown(sp));
-					}
-					body.add(Box.createVerticalStrut(2));
-				}
+				body.add(part("splits", splitsKey(v), () -> splits(v)));
 			}
 
 			JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 4));
@@ -237,11 +240,21 @@ class LadderPanel extends PluginPanel
 
 		if (!v.history.isEmpty())
 		{
-			body.add(heading("Past attempts"));
+			StringBuilder hk = new StringBuilder();
 			for (View.Past p : v.history)
 			{
-				body.add(text("<html>" + esc(p.line) + "</html>", Color.LIGHT_GRAY));
+				hk.append(p.line).append('\n');
 			}
+			body.add(part("history", hk.toString(), () ->
+			{
+				JPanel h = column();
+				h.add(heading("Past attempts"));
+				for (View.Past p : v.history)
+				{
+					h.add(text("<html>" + esc(p.line) + "</html>", Color.LIGHT_GRAY));
+				}
+				return h;
+			}));
 		}
 		if (v.loggedIn && (v.hasAttempt || !v.history.isEmpty()))
 		{
@@ -274,54 +287,207 @@ class LadderPanel extends PluginPanel
 				body.add(Box.createVerticalStrut(4));
 				if (flagsTab)
 				{
-					if (v.flags.isEmpty())
-					{
-						body.add(text("No flags this attempt.", Color.GRAY));
-					}
+					StringBuilder fk = new StringBuilder(v.active ? "a" : "-");
 					for (View.FlagRow f : v.flags)
 					{
-						JPanel p = new JPanel(new BorderLayout(4, 0));
-						p.setAlignmentX(Component.LEFT_ALIGNMENT);
-						boolean canApprove = !f.approved && v.active;
-						p.add(wrap(f.text, f.approved ? Color.GRAY : new Color(240, 160, 60), PluginPanel.PANEL_WIDTH - (canApprove ? 70 : 16)), BorderLayout.CENTER);
-						if (canApprove)
-						{
-							JButton ok = new JButton("OK");
-							ok.setToolTipText("Approve: it was allowed (the approval is logged)");
-							ok.addActionListener(e -> plugin.approveFlag(f.index));
-							p.add(ok, BorderLayout.EAST);
-						}
-						p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
-						body.add(p);
-						body.add(Box.createVerticalStrut(4));
+						fk.append(f.index).append(f.approved).append(f.text).append('\n');
 					}
+					body.add(part("flags", fk.toString(), () -> flags(v)));
 				}
 				else
 				{
-					JPanel lines = new LogList();
-					lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
-					for (String line : v.recent)
-					{
-						lines.add(logLine(line));
-						lines.add(Box.createVerticalStrut(3));
-					}
-					JScrollPane sp = new JScrollPane(lines, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-					sp.setBorder(BorderFactory.createEmptyBorder());
-					sp.getVerticalScrollBar().setUnitIncrement(16);
-					sp.setAlignmentX(Component.LEFT_ALIGNMENT);
-					int h = Math.min(280, lines.getPreferredSize().height + 6);
-					sp.setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH - 16, h));
-					sp.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, h));
-					// a rebuild (a new log line) keeps the place you scrolled to
-					int keep = logScroll;
-					SwingUtilities.invokeLater(() -> sp.getVerticalScrollBar().setValue(keep));
-					sp.getVerticalScrollBar().addAdjustmentListener(e -> logScroll = e.getValue());
-					body.add(sp);
+					body.add(log(v));
 				}
 			}
 		}
 		body.revalidate();
 		body.repaint();
+	}
+
+	/** Reuses the part built for this key, or builds it again (and keeps it) if what it shows changed. */
+	private Component part(String name, String key, Supplier<Component> build)
+	{
+		Object[] had = parts.get(name);
+		if (had != null && had[0].equals(key))
+		{
+			return (Component) had[1];
+		}
+		Component c = build.get();
+		parts.put(name, new Object[]{key, c});
+		return c;
+	}
+
+	private static JPanel column()
+	{
+		JPanel p = new JPanel();
+		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+		p.setAlignmentX(Component.LEFT_ALIGNMENT);
+		return p;
+	}
+
+	/** Everything the boss rows and any open breakdown show, so they're only rebuilt when that changes. */
+	private String splitsKey(View v)
+	{
+		StringBuilder k = new StringBuilder(v.pb).append('\n');
+		for (View.Split sp : v.splits)
+		{
+			k.append(sp.number).append('|').append(sp.title).append('|').append(sp.time).append('|').append(sp.delta).append('|').append(sp.ahead)
+				.append('|').append(sp.luck).append('|').append(sp.net).append('|').append(sp.icon);
+			if (openBosses.contains(sp.number))
+			{
+				k.append("|open|").append(sp.loot).append('|').append(sp.supplies).append('|').append(sp.other);
+				for (View.Item it : sp.drops)
+				{
+					k.append(';').append(it.id).append('x').append(it.qty).append('=').append(it.value).append(it.rate).append(it.spoon).append(it.from);
+				}
+				for (View.Item it : sp.used)
+				{
+					k.append(';').append(it.id).append('x').append(it.qty).append('=').append(it.value);
+				}
+			}
+			k.append('\n');
+		}
+		return k.toString();
+	}
+
+	private JPanel splits(View v)
+	{
+		JPanel c = column();
+		c.add(heading("Bosses done" + (v.pb.isEmpty() ? "" : " · " + v.pb)));
+		for (int i = v.splits.size() - 1; i >= 0; i--)
+		{
+			View.Split sp = v.splits.get(i);
+			c.add(bossRow(sp));
+			if (openBosses.contains(sp.number))
+			{
+				c.add(breakdown(sp));
+			}
+			c.add(Box.createVerticalStrut(2));
+		}
+		return c;
+	}
+
+	private JPanel flags(View v)
+	{
+		JPanel c = column();
+		if (v.flags.isEmpty())
+		{
+			c.add(text("No flags this attempt.", Color.GRAY));
+		}
+		for (View.FlagRow f : v.flags)
+		{
+			JPanel p = new JPanel(new BorderLayout(4, 0));
+			p.setAlignmentX(Component.LEFT_ALIGNMENT);
+			boolean canApprove = !f.approved && v.active;
+			p.add(wrap(f.text, f.approved ? Color.GRAY : new Color(240, 160, 60), PluginPanel.PANEL_WIDTH - (canApprove ? 70 : 16)), BorderLayout.CENTER);
+			if (canApprove)
+			{
+				JButton ok = new JButton("OK");
+				ok.setToolTipText("Approve: it was allowed (the approval is logged)");
+				ok.addActionListener(e -> plugin.approveFlag(f.index));
+				p.add(ok, BorderLayout.EAST);
+			}
+			p.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, p.getPreferredSize().height));
+			c.add(p);
+			c.add(Box.createVerticalStrut(4));
+		}
+		return c;
+	}
+
+	/** The log part: its scroll pane, its list and the lines in it (newest first), kept between updates. */
+	private JScrollPane logPane;
+	private JPanel logLines;
+	private List<String> logShown = new ArrayList<>();
+	private JLabel logMore;
+
+	/**
+	 * The newest log lines in a scroll pane that keeps its place. New lines come in at the top, so they're
+	 * added there and the oldest shown ones dropped; the list is only built from scratch when it changed
+	 * some other way (a different attempt).
+	 */
+	private Component log(View v)
+	{
+		List<String> want = new ArrayList<>(v.recent.subList(0, Math.min(LOG_SHOWN, v.recent.size())));
+		if (logPane != null && !want.equals(logShown))
+		{
+			int added = -1;
+			for (int k = 1; k <= Math.min(20, want.size()); k++)
+			{
+				int keep = Math.min(logShown.size(), want.size() - k);
+				if (keep > 0 && want.subList(k, k + keep).equals(logShown.subList(0, keep)))
+				{
+					added = k;
+					break;
+				}
+			}
+			if (added < 0)
+			{
+				logPane = null;
+			}
+			else
+			{
+				if (logMore != null)
+				{
+					logLines.remove(logMore);
+				}
+				for (int i = added - 1; i >= 0; i--)
+				{
+					logLines.add(Box.createVerticalStrut(3), 0);
+					logLines.add(logLine(want.get(i)), 0);
+				}
+				while (logLines.getComponentCount() > 2 * want.size())
+				{
+					logLines.remove(logLines.getComponentCount() - 1);
+				}
+				addLogMore(v.recent.size(), want.size());
+				logShown = want;
+				fitLog();
+				logLines.revalidate();
+			}
+		}
+		if (logPane != null)
+		{
+			return logPane;
+		}
+		logShown = want;
+		JPanel lines = new LogList();
+		logLines = lines;
+		lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
+		for (String line : want)
+		{
+			lines.add(logLine(line));
+			lines.add(Box.createVerticalStrut(3));
+		}
+		addLogMore(v.recent.size(), want.size());
+		JScrollPane sp = new JScrollPane(lines, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		logPane = sp;
+		sp.setBorder(BorderFactory.createEmptyBorder());
+		sp.getVerticalScrollBar().setUnitIncrement(16);
+		sp.setAlignmentX(Component.LEFT_ALIGNMENT);
+		fitLog();
+		// a rebuild keeps the place you scrolled to
+		int keep = logScroll;
+		SwingUtilities.invokeLater(() -> sp.getVerticalScrollBar().setValue(keep));
+		sp.getVerticalScrollBar().addAdjustmentListener(e -> logScroll = e.getValue());
+		return sp;
+	}
+
+	/** "Showing the newest 100" under the list when the log has more. */
+	private void addLogMore(int total, int shown)
+	{
+		logMore = total > shown ? text("<html>Showing the newest " + shown + ". Every line stays in the attempt's log file.</html>", Color.GRAY) : null;
+		if (logMore != null)
+		{
+			logLines.add(logMore);
+		}
+	}
+
+	/** The log pane is as tall as its lines, up to 280 px. */
+	private void fitLog()
+	{
+		int h = Math.min(280, logLines.getPreferredSize().height + 6);
+		logPane.setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH - 16, h));
+		logPane.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, h));
 	}
 
 	/** A boss you've done: its icon, name, time and luck, and what it was worth (loot minus supplies). */

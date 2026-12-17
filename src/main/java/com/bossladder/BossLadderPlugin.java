@@ -392,11 +392,12 @@ public class BossLadderPlugin extends Plugin
 		readContainers();
 		if (!worn.isEmpty())
 		{
-			out.add("Take off and bank your worn items: " + names(worn));
+			out.add("Take off and bank your worn items: " + names(worn, false));
 		}
 		if (!inv.isEmpty())
 		{
-			out.add("Bank your inventory: " + names(inv));
+			// no amounts here: eating or skilling would change this line, and so the panel, every few ticks
+			out.add("Bank your inventory: " + names(inv, false));
 		}
 		List<String> ge = geOffersText();
 		if (!ge.isEmpty() && !geAck)
@@ -413,6 +414,12 @@ public class BossLadderPlugin extends Plugin
 	/** "Dragon scimitar, 2 x Shark, +3 more" */
 	private String names(Map<Integer, Long> items)
 	{
+		return names(items, true);
+	}
+
+	/** "Dragon scimitar, Shark, +3 more" without the amounts. */
+	private String names(Map<Integer, Long> items, boolean amounts)
+	{
 		List<String> n = new ArrayList<>();
 		for (Map.Entry<Integer, Long> e : items.entrySet())
 		{
@@ -421,7 +428,7 @@ public class BossLadderPlugin extends Plugin
 				n.add("+" + (items.size() - 3) + " more");
 				break;
 			}
-			n.add((e.getValue() > 1 ? e.getValue() + " x " : "") + name(e.getKey()));
+			n.add((amounts && e.getValue() > 1 ? e.getValue() + " x " : "") + name(e.getKey()));
 		}
 		return String.join(", ", n);
 	}
@@ -1197,11 +1204,26 @@ public class BossLadderPlugin extends Plugin
 		a.flag(kind, text, amount, System.currentTimeMillis());
 		log(a, "FLAG", text);
 		chat("Flagged: " + text);
-		if (config.shotFlags() || webhookOn())
+		String title = "Attempt #" + a.number + " · flagged";
+		if (tick - lastFlagShotTick < FLAG_SHOT_GAP)
 		{
-			shot(a, "flag", "Attempt #" + a.number + " · flagged", text, 0xE67E22, true, 1);
+			// Flags can come in bursts (one per item taken from the bank): a ~2 MB screenshot for each one
+			// hitched the game, so within the gap the flag is posted as text only.
+			if (webhookOn())
+			{
+				poster.post(config.webhookUrl(), title, text, 0xE67E22, null);
+			}
+		}
+		else if (config.shotFlags() || webhookOn())
+		{
+			lastFlagShotTick = tick;
+			shot(a, "flag", title, text, 0xE67E22, true, 1);
 		}
 	}
+
+	/** At most one flag screenshot per 50 ticks (30 seconds). */
+	private static final int FLAG_SHOT_GAP = 50;
+	private int lastFlagShotTick = -FLAG_SHOT_GAP;
 
 	private void end(Attempt a, String reason)
 	{
@@ -1899,10 +1921,14 @@ public class BossLadderPlugin extends Plugin
 		v.nextAttempt = state == null ? 1 : state.nextAttempt;
 		view = v;
 		dirty = false;
-		// Only rebuild the panel when something on it changed: rebuilding it repaints the whole client.
-		String key = gson.toJson(v);
+		// Only rebuild the panel when it's open and something on it changed: rebuilding it repaints the whole client.
 		LadderPanel p = panel;
-		if (p != null && panelOpen && !key.equals(lastPanelKey))
+		if (p == null || !panelOpen)
+		{
+			return;
+		}
+		String key = gson.toJson(v);
+		if (!key.equals(lastPanelKey))
 		{
 			lastPanelKey = key;
 			SwingUtilities.invokeLater(() -> p.update(v));

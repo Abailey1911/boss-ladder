@@ -10,6 +10,8 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.inject.Inject;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
@@ -74,12 +76,18 @@ class LadderOverlay extends Overlay
 		}
 	}
 
+	/** ink() per font: it's measured once, not three times every frame. */
+	private static final Map<Font, int[]> INK = new ConcurrentHashMap<>();
+
 	/** Pixels a string really covers above and below its baseline (font ascent includes empty space). */
 	private static int[] ink(Graphics2D g, Font f)
 	{
-		Rectangle2D b = f.createGlyphVector(g.getFontRenderContext(), "Bg#9%y|").getVisualBounds();
-		int above = (int) Math.ceil(-b.getY()), below = (int) Math.ceil(b.getY() + b.getHeight());
-		return new int[]{above, Math.max(0, below)};
+		return INK.computeIfAbsent(f, k ->
+		{
+			Rectangle2D b = k.createGlyphVector(g.getFontRenderContext(), "Bg#9%y|").getVisualBounds();
+			int above = (int) Math.ceil(-b.getY()), below = (int) Math.ceil(b.getY() + b.getHeight());
+			return new int[]{above, Math.max(0, below)};
+		});
 	}
 
 	/** Draws the boxes (four, plus what's owed to the bank); static so a test can render it to an image. */
