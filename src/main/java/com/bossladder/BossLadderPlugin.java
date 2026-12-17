@@ -552,7 +552,7 @@ public class BossLadderPlugin extends Plugin
 		else
 		{
 			Money.add(m, item, o.getTotalQuantity() - o.getQuantitySold());
-			Money.add(m, ItemID.COINS, o.getSpent());
+			Money.add(m, ItemID.COINS, Money.afterTax(item, o.getSpent(), o.getQuantitySold()));
 		}
 		return m;
 	}
@@ -1001,6 +1001,10 @@ public class BossLadderPlugin extends Plugin
 			if (dq > 0)
 			{
 				boolean buy = isBuy(o.getState());
+				if (!buy)
+				{
+					dg = Money.afterTax(itemManager.canonicalize(o.getItemId()), dg, dq); // what you actually collect
+				}
 				String text = (buy ? "Bought " : "Sold ") + dq + " x " + name(o.getItemId()) + " for " + Money.gp(dg) + " (GE)";
 				int id = itemManager.canonicalize(o.getItemId());
 				long unit = price(a, id), adj;

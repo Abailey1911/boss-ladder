@@ -203,7 +203,7 @@ public class AttemptTest
 		// slot reused for a run offer of something else: the old one was collected
 		Map<Integer, Long> out = a.preOfferUpdate(0, SHARK, false, 0, 0);
 		assertEquals(1L, (long) out.get(WHIP));
-		assertEquals(1_480_000L, (long) out.get(ItemID.COINS));
+		assertEquals(1_480_000L - 29_600, (long) out.get(ItemID.COINS)); // after the 2% GE tax
 		assertTrue(!a.isPreOffer(0, SHARK, false));
 		assertNull(a.preOfferUpdate(0, SHARK, false, 0, 0));
 	}
@@ -391,5 +391,15 @@ public class AttemptTest
 		r = a.realizeSale(SHARK, 5, 6_000, 1_000);
 		assertEquals(3, r[1]);
 		assertEquals(5_200, past.loot);
+	}
+
+	@Test
+	public void geSalesPayOutAfterTax()
+	{
+		assertEquals(272_538, Money.afterTax(WHIP, 278_100, 6)); // 46,350 each: 927 tax each
+		assertEquals(49 * 3, Money.afterTax(SHARK, 49 * 3, 3)); // under 50 gp: no tax
+		assertEquals(100 - 2, Money.afterTax(SHARK, 100, 1));
+		assertEquals(1_000_000_000L - 5_000_000, Money.afterTax(WHIP, 1_000_000_000L, 1)); // capped
+		assertEquals(5_000_000, Money.afterTax(ItemID.OSRS_BOND, 5_000_000, 1));
 	}
 }

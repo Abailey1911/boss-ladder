@@ -394,7 +394,7 @@ final class Attempt
 		else
 		{
 			Money.add(out, item, total - done);
-			Money.add(out, ItemID.COINS, gp);
+			Money.add(out, ItemID.COINS, Money.afterTax(item, gp, done));
 		}
 		out.forEach((k, v) -> Money.add(stash, k, v));
 		return out;

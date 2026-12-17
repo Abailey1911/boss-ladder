@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.runelite.api.gameval.ItemID;
 
 /** Small pure helpers: GP formatting, kill-count messages and item maps. */
 final class Money
@@ -46,6 +47,20 @@ final class Money
 	{
 		Matcher m = KC.matcher(plain);
 		return m.find() ? m.group(1).trim() : null;
+	}
+
+	/**
+	 * What a GE sale of qty items for gross coins in all actually pays out: the GE keeps 2% of each item's price
+	 * (rounded down, nothing under 50 gp, at most 5M an item). Bonds are tax-free. The game reports sales before tax.
+	 */
+	static long afterTax(int id, long gross, long qty)
+	{
+		if (qty <= 0 || gross <= 0 || id == ItemID.OSRS_BOND || id == ItemID.BOUGHT_OSRS_BOND)
+		{
+			return Math.max(0, gross);
+		}
+		long perItem = Math.min(gross / qty / 50, 5_000_000);
+		return gross - perItem * qty;
 	}
 
 	static void add(Map<Integer, Long> m, int id, long qty)
