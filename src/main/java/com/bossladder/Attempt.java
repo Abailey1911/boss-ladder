@@ -246,6 +246,21 @@ final class Attempt
 	}
 
 	/** Coins in the bank that belong to the run (beyond the starting bank's): what can pay the bank back. */
+	/** The run's own items in the bank: whatever it holds beyond the starting bank (coins too). */
+	Map<Integer, Long> runInBank()
+	{
+		Map<Integer, Long> out = new HashMap<>();
+		for (Map.Entry<Integer, Long> e : bank.entrySet())
+		{
+			long n = e.getValue() - stash.getOrDefault(e.getKey(), 0L);
+			if (n > 0)
+			{
+				out.put(e.getKey(), n);
+			}
+		}
+		return out;
+	}
+
 	long runCoinsInBank()
 	{
 		return Math.max(0, bank.getOrDefault(ItemID.COINS, 0L) - stash.getOrDefault(ItemID.COINS, 0L));

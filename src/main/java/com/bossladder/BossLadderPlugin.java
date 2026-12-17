@@ -659,11 +659,12 @@ public class BossLadderPlugin extends Plugin
 					a.bankVersion = 1;
 					log(a, "INFO", "Starting bank corrected: " + dropped + " bank placeholders had been counted as items");
 				}
+				Map<Integer, Long> runBefore = a.runInBank();
 				a.bank = now;
 				List<String> used = a.useStash(now, x -> price(a, x), this::name, this::freeTeleport);
 				if (!used.isEmpty())
 				{
-					// flagged together when the bank closes (see bankClosed)
+					// logged only: carrying it into a boss is what gets flagged (see startCheck)
 					log(a, "TAKEN", "Taken from the starting bank: " + String.join(", ", used));
 				}
 				for (long[] back : a.returnStash(now))
@@ -683,6 +684,7 @@ public class BossLadderPlugin extends Plugin
 					}
 					dirty = true;
 				}
+				logRunBank(a, runBefore, a.runInBank());
 				if (a.closingRung >= 0)
 				{
 					closeRung(a);
@@ -695,6 +697,45 @@ public class BossLadderPlugin extends Plugin
 			return;
 		}
 		dirty = true;
+	}
+
+	/** Logs the run's own things going into and coming out of the bank. */
+	private void logRunBank(Attempt a, Map<Integer, Long> before, Map<Integer, Long> after)
+	{
+		List<String> in = new ArrayList<>(), out = new ArrayList<>();
+		Set<Integer> ids = new HashSet<>(before.keySet());
+		ids.addAll(after.keySet());
+		for (int id : ids)
+		{
+			long d = after.getOrDefault(id, 0L) - before.getOrDefault(id, 0L);
+			if (d != 0)
+			{
+				(d > 0 ? in : out).add(id == ItemID.COINS ? Money.gp(Math.abs(d)) + " coins" : Math.abs(d) + " x " + name(id));
+			}
+		}
+		if (!in.isEmpty())
+		{
+			log(a, "BANKED", "Banked the run's own: " + String.join(", ", in));
+		}
+		if (!out.isEmpty())
+		{
+			log(a, "UNBANKED", "Took the run's own out of the bank: " + String.join(", ", out));
+		}
+	}
+
+	/** The run's own things in the bank and potion storage, worth most first. */
+	private List<String> bankedLines(Attempt a)
+	{
+		List<long[]> items = new ArrayList<>();
+		a.runInBank().forEach((k, n) -> items.add(new long[]{k, n, k == ItemID.COINS ? n : price(a, k) * n}));
+		items.sort((x, y) -> Long.compare(y[2], x[2]));
+		List<String> lines = new ArrayList<>();
+		for (long[] it : items)
+		{
+			lines.add(it[0] == ItemID.COINS ? Money.gp(it[1]) + " coins" : it[1] + " x " + name((int) it[0]) + (it[2] > 0 ? " (" + Money.gp(it[2]) + ")" : ""));
+		}
+		a.potionDoses.forEach((p, n) -> lines.add(n + " doses of " + p + " (potion storage)"));
+		return lines;
 	}
 
 	private static final Pattern DOSE = Pattern.compile("^(.+?)\\s*\\(([1-6])\\)$");
@@ -1455,6 +1496,11 @@ public class BossLadderPlugin extends Plugin
 		Map<Integer, Long> owned = owned(a);
 		long total = a.currentTotal(owned, x -> price(a, x));
 		Attempt.RungResult res = a.closeRung(ladder, total, owned);
+		List<String> banked = bankedLines(a);
+		if (res != null && counts && !banked.isEmpty())
+		{
+			chat("The run's own in your bank: " + String.join(", ", banked.subList(0, Math.min(8, banked.size()))) + (banked.size() > 8 ? " and " + (banked.size() - 8) + " more" : "") + ". Take them out or sell them.");
+		}
 		if (res != null && counts && luck != null && idx >= 0)
 		{
 			res.expected = luck.rung(ladder.rungs().get(idx), a.killsPerBoss, x -> evPrice(a, x));
@@ -2178,6 +2224,7 @@ public class BossLadderPlugin extends Plugin
 				v.lootIsLast = true;
 			}
 			v.outside = a.outside;
+			v.banked = bankedLines(a);
 			v.openFlags = a.openFlags();
 			for (int i = 0; i < a.flags.size(); i++)
 			{

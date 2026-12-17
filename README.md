@@ -17,6 +17,9 @@ each, and gear up only with what the bosses drop.
 - **Buys**: GE buys and sells and shop buys (Barrows gloves, Perdu and the like) are logged, at the prices you
   actually paid and got: supplies you bought cost what you paid for them, and boss drops you sell count as loot
   at what they sold for.
+- **The run's own in your bank**: supplies and gp the run bought or looted and then banked stay the
+  run's. Deposits and withdrawals are logged, and the panel (and chat, after each boss) lists what's
+  there, so you know what you can take back out or sell.
 - **Not yours**: items picked up off the ground that weren't your drop (a drop party, someone else's loot) count for
   nothing, kept, banked, lost or sold.
 - **Teleports are free** (on by default): tabs, teleport jewellery and diary teleport items aren't charged or flagged

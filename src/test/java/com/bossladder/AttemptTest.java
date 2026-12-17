@@ -424,4 +424,17 @@ public class AttemptTest
 		assertEquals(1, r.used.size());
 		assertTrue(a.rungTrade.isEmpty() && a.closingTrade.isEmpty());
 	}
+
+	/** What the run banked is what the bank holds beyond the starting bank. */
+	@Test
+	public void runInBankIsBeyondTheStartingBank()
+	{
+		Attempt a = start(m(SHARK, 5, ItemID.COINS, 1_000));
+		a.bank = m(SHARK, 25, ItemID.COINS, 45_076, WHIP, 1);
+		Map<Integer, Long> r = a.runInBank();
+		assertEquals(20L, (long) r.get(SHARK));
+		assertEquals(44_076L, (long) r.get(ItemID.COINS));
+		assertEquals(1L, (long) r.get(WHIP));
+		assertEquals(3, r.size());
+	}
 }

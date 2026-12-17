@@ -213,6 +213,26 @@ class LadderPanel extends PluginPanel
 				body.add(Box.createVerticalStrut(4));
 				body.add(left(pay));
 			}
+			if (!v.banked.isEmpty())
+			{
+				// the run's own supplies and gp sitting in the bank: free to take out or sell
+				body.add(Box.createVerticalStrut(6));
+				JLabel h = text("The run's own in your bank", GOLD);
+				h.setToolTipText("Bought or looted on this run and banked: yours to take out, use or sell");
+				body.add(h);
+				int shown = Math.min(10, v.banked.size());
+				for (String line : v.banked.subList(0, shown))
+				{
+					body.add(text(line, Color.LIGHT_GRAY));
+				}
+				if (v.banked.size() > shown)
+				{
+					JLabel more = text("and " + (v.banked.size() - shown) + " more", Color.GRAY);
+					more.setToolTipText("<html>" + String.join("<br>", v.banked.subList(shown, v.banked.size())).replace("&", "&amp;") + "</html>");
+					body.add(more);
+				}
+				body.add(Box.createVerticalStrut(4));
+			}
 			if (v.active)
 			{
 				JButton skip = new JButton("Skip boss (logged)");
