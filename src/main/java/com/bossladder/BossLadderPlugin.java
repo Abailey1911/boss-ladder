@@ -477,17 +477,82 @@ public class BossLadderPlugin extends Plugin
 			{
 				continue; // left up from before the run: not part of it
 			}
-			int item = itemManager.canonicalize(o.getItemId());
-			if (isBuy(o.getState()))
+			slotItems(o).forEach((k, v) -> Money.add(m, k, v));
+		}
+		return m;
+	}
+
+	/** What each GE slot holds (items and coins, offers from before the run too), and the inventory, as of last tick. */
+	private Map<Integer, Map<Integer, Long>> lastGeSlots;
+	private Map<Integer, Long> lastInvSeen;
+
+	/**
+	 * Collecting an offer "to bank" from the GE screen puts it in the bank while the bank is shut, and the bank can
+	 * only be read while it's open: the plugin would see the offer vanish and count a loss. Whatever an emptied slot
+	 * held that didn't turn up in the inventory went to the bank, so it's added to the plugin's copy of the bank
+	 * (the next time the bank is open it's read again anyway).
+	 */
+	private void geToBank(Attempt a)
+	{
+		Map<Integer, Map<Integer, Long>> now = new HashMap<>();
+		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
+		if (offers != null)
+		{
+			for (int slot = 0; slot < offers.length; slot++)
 			{
-				Money.add(m, ItemID.COINS, Math.max(0, o.getPrice() * o.getTotalQuantity() - o.getSpent()));
-				Money.add(m, item, o.getQuantitySold());
+				GrandExchangeOffer o = offers[slot];
+				if (o != null && o.getState() != GrandExchangeOfferState.EMPTY)
+				{
+					now.put(slot, slotItems(o));
+				}
 			}
-			else
+		}
+		if (a != null && !bankUp && lastGeSlots != null && lastInvSeen != null)
+		{
+			Map<Integer, Long> left = new HashMap<>();
+			for (Map.Entry<Integer, Map<Integer, Long>> e : lastGeSlots.entrySet())
 			{
-				Money.add(m, item, o.getTotalQuantity() - o.getQuantitySold());
-				Money.add(m, ItemID.COINS, o.getSpent());
+				if (!now.containsKey(e.getKey()))
+				{
+					e.getValue().forEach((k, v) -> Money.add(left, k, v));
+				}
 			}
+			boolean moved = false;
+			for (Map.Entry<Integer, Long> e : left.entrySet())
+			{
+				long toInv = Math.max(0, inv.getOrDefault(e.getKey(), 0L) - lastInvSeen.getOrDefault(e.getKey(), 0L));
+				long toBank = e.getValue() - toInv;
+				if (toBank > 0)
+				{
+					Money.add(a.bank, e.getKey(), toBank);
+					moved = true;
+				}
+			}
+			if (moved)
+			{
+				log.debug("Boss Ladder: GE offer collected to the bank");
+				dirty = true;
+				requestSave();
+			}
+		}
+		lastGeSlots = now;
+		lastInvSeen = inv;
+	}
+
+	/** What one GE slot holds: bought items and unspent coins, or unsold items and coins made. */
+	private Map<Integer, Long> slotItems(GrandExchangeOffer o)
+	{
+		Map<Integer, Long> m = new HashMap<>();
+		int item = itemManager.canonicalize(o.getItemId());
+		if (isBuy(o.getState()))
+		{
+			Money.add(m, ItemID.COINS, Math.max(0, (long) o.getPrice() * o.getTotalQuantity() - o.getSpent()));
+			Money.add(m, item, o.getQuantitySold());
+		}
+		else
+		{
+			Money.add(m, item, o.getTotalQuantity() - o.getQuantitySold());
+			Money.add(m, ItemID.COINS, o.getSpent());
 		}
 		return m;
 	}
@@ -528,6 +593,12 @@ public class BossLadderPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e)
 	{
+		if (e.getGameState() != GameState.LOGGED_IN)
+		{
+			// GE slots can read empty while hopping or logging in: start comparing afresh once back in
+			lastGeSlots = null;
+			lastInvSeen = null;
+		}
 		if (e.getGameState() == GameState.LOGGED_IN)
 		{
 			loadAccount();
@@ -1029,6 +1100,7 @@ public class BossLadderPlugin extends Plugin
 	{
 		tick++;
 		Attempt a = active();
+		geToBank(a);
 		potionStorageCheck(a);
 		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick)
 		{
