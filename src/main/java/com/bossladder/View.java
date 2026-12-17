@@ -74,6 +74,8 @@ final class View
 	}
 	String next = "";
 	int bossesDone;
+	/** The bosses still to go, in order, one per line (hover text for the bosses count). */
+	String toGo;
 	int bossCount;
 	/** Run time with seconds, for the overlay; left out of the panel's change check so it doesn't redraw every tick. */
 	transient String elapsed = "";

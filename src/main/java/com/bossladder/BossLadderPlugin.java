@@ -1758,7 +1758,7 @@ public class BossLadderPlugin extends Plugin
 			}
 			else
 			{
-				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " in coins" + (a.owed > 0 ? ", " + Money.gp(a.owed) + " still owed" : ", nothing owed now"));
+				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " out of the run's own coins in the bank (" + Money.gp(a.runCoinsInBank()) + " of them left)" + (a.owed > 0 ? ", " + Money.gp(a.owed) + " still owed" : ", nothing owed now"));
 				if (a.owed == 0)
 				{
 					for (Attempt.Flag f : a.flags)
@@ -1770,7 +1770,7 @@ public class BossLadderPlugin extends Plugin
 						}
 					}
 				}
-				chat("Paid your bank back " + Money.gp(paid) + ".");
+				chat("Paid your bank back " + Money.gp(paid) + " from the run's coins in the bank.");
 			}
 			dirty = true;
 			requestSave();
@@ -2093,6 +2093,12 @@ public class BossLadderPlugin extends Plugin
 			{
 				v.bossesDone += r.index < rungs.size() ? rungs.get(r.index).bosses.size() : 1;
 			}
+			StringBuilder go = new StringBuilder();
+			for (int i = Math.max(0, a.closingRung >= 0 ? a.closingRung + 1 : a.rung); i < rungs.size(); i++)
+			{
+				go.append(go.length() == 0 ? "" : "\n").append(rungs.get(i).number()).append(" ").append(rungs.get(i).title());
+			}
+			v.toGo = go.toString();
 			long ran = (a.active() ? System.currentTimeMillis() : a.endedAt) - a.startedAt;
 			v.elapsed = Money.duration(ran);
 			v.elapsedMin = Money.minutes(ran);

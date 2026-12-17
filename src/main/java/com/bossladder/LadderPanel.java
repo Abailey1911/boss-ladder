@@ -181,7 +181,13 @@ class LadderPanel extends PluginPanel
 					body.add(text("Next: " + v.next, Color.GRAY));
 				}
 			}
-			body.add(text(v.bossesDone + "/" + v.bossCount + " bosses · " + v.elapsedMin, Color.LIGHT_GRAY));
+			JLabel count = text(v.bossesDone + "/" + v.bossCount + " bosses · " + v.elapsedMin, Color.LIGHT_GRAY);
+			if (v.toGo != null && !v.toGo.isEmpty())
+			{
+				// hover for the bosses still to go, in order
+				count.setToolTipText("<html><b>Still to go</b><br>" + v.toGo.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</html>");
+			}
+			body.add(count);
 			body.add(Box.createVerticalStrut(6));
 			body.add(row("Current total", Money.gp(v.total), GOLD));
 			body.add(row("GP from bosses", Money.gp(v.gp), v.gp < 0 ? RED : Color.WHITE));
