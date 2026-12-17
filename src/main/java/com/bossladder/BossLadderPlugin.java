@@ -838,6 +838,8 @@ public class BossLadderPlugin extends Plugin
 				guide += price(a, e.getKey()) * d;
 			}
 		}
+		a.trade(ItemID.COINS, coins);
+		gained.forEach(a::trade);
 		for (Map.Entry<Integer, Long> e : gained.entrySet())
 		{
 			long share = guide > 0 ? -coins * price(a, e.getKey()) * e.getValue() / guide : -coins / gained.size();
@@ -1008,6 +1010,8 @@ public class BossLadderPlugin extends Plugin
 				String text = (buy ? "Bought " : "Sold ") + dq + " x " + name(o.getItemId()) + " for " + Money.gp(dg) + " (GE)";
 				int id = itemManager.canonicalize(o.getItemId());
 				long unit = price(a, id), adj;
+				a.trade(id, buy ? dq : -dq);
+				a.trade(ItemID.COINS, buy ? -dg : dg);
 				if (buy)
 				{
 					// what it cost counts, not the GE guide: what you hold of it is now valued at the average paid
@@ -1864,39 +1868,79 @@ public class BossLadderPlugin extends Plugin
 		}
 		drawManager.requestNextFrameListener(img ->
 		{
-			BufferedImage bi = ImageUtil.bufferedImageFromImage(img);
-			io.submit(() ->
+			BufferedImage game = ImageUtil.bufferedImageFromImage(img);
+			if (config.shotPanel() && panelOpen)
 			{
-				byte[] png;
-				try (ByteArrayOutputStream out = new ByteArrayOutputStream())
+				// the panel is Swing: draw it on the Swing thread, then save as usual
+				SwingUtilities.invokeLater(() ->
 				{
-					ImageIO.write(bi, "png", out);
-					png = out.toByteArray();
-				}
-				catch (IOException e)
-				{
-					log.debug("Boss Ladder: screenshot failed", e);
-					return;
-				}
-				String sha = RunLog.sha256(png);
-				String file = String.format(Locale.ROOT, "%d-%s.png", System.currentTimeMillis(), s.kind);
-				st.saveShot(s.attempt, file, png);
-				if (s.post)
-				{
-					poster.post(config.webhookUrl(), s.title, s.text, s.color, png);
-				}
-				clientThread.invokeLater(() ->
-				{
-					Attempt a = state == null ? null : state.current;
-					if (a != null && a.number == s.attempt && store == st)
-					{
-						RunLog.Entry e = RunLog.next(a, System.currentTimeMillis(), "SHOT", s.title, file, sha);
-						String line = gson.toJson(e);
-						io.submit(() -> st.appendLog(s.attempt, line));
-						requestSave();
-					}
+					BufferedImage both = withPanel(game);
+					io.submit(() -> saveShot(s, st, both));
 				});
-			});
+			}
+			else
+			{
+				io.submit(() -> saveShot(s, st, game));
+			}
+		});
+	}
+
+	/** The game with the Boss Ladder panel, as it looks in the sidebar, drawn on its right. */
+	private BufferedImage withPanel(BufferedImage game)
+	{
+		java.awt.Component side = panel == null ? null : panel.getWrappedPanel();
+		if (side == null || !side.isShowing() || side.getWidth() <= 0 || side.getHeight() <= 0)
+		{
+			return game;
+		}
+		int h = Math.max(game.getHeight(), side.getHeight());
+		BufferedImage out = new BufferedImage(game.getWidth() + side.getWidth(), h, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = out.createGraphics();
+		try
+		{
+			g.setColor(new Color(30, 30, 30));
+			g.fillRect(0, 0, out.getWidth(), h);
+			g.drawImage(game, 0, 0, null);
+			g.translate(game.getWidth(), 0);
+			side.printAll(g);
+		}
+		finally
+		{
+			g.dispose();
+		}
+		return out;
+	}
+
+	private void saveShot(Shot s, LadderStore st, BufferedImage bi)
+	{
+		byte[] png;
+		try (ByteArrayOutputStream out = new ByteArrayOutputStream())
+		{
+			ImageIO.write(bi, "png", out);
+			png = out.toByteArray();
+		}
+		catch (IOException e)
+		{
+			log.debug("Boss Ladder: screenshot failed", e);
+			return;
+		}
+		String sha = RunLog.sha256(png);
+		String file = String.format(Locale.ROOT, "%d-%s.png", System.currentTimeMillis(), s.kind);
+		st.saveShot(s.attempt, file, png);
+		if (s.post)
+		{
+			poster.post(config.webhookUrl(), s.title, s.text, s.color, png);
+		}
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = state == null ? null : state.current;
+			if (a != null && a.number == s.attempt && store == st)
+			{
+				RunLog.Entry e = RunLog.next(a, System.currentTimeMillis(), "SHOT", s.title, file, sha);
+				String line = gson.toJson(e);
+				io.submit(() -> st.appendLog(s.attempt, line));
+				requestSave();
+			}
 		});
 	}
 

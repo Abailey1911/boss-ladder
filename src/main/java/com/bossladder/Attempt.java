@@ -130,6 +130,18 @@ final class Attempt
 	/** Drops of the current and closing rungs already sold (see RungResult.sold). */
 	Map<Integer, Long> rungSold = new HashMap<>();
 	Map<Integer, Long> closingSold = new HashMap<>();
+	/**
+	 * What GE and shop trades moved during the current and closing rungs (+ came in, - went out, coins too), so the
+	 * boss's breakdown doesn't list sold loot as supplies used, or count bought gear twice.
+	 */
+	Map<Integer, Long> rungTrade = new HashMap<>();
+	Map<Integer, Long> closingTrade = new HashMap<>();
+
+	/** A trade moved qty of an item in (+) or out (-). */
+	void trade(int id, long qty)
+	{
+		Money.add(closingRung >= 0 ? closingTrade : rungTrade, id, qty);
+	}
 
 	boolean active()
 	{
@@ -462,6 +474,8 @@ final class Attempt
 		closingStartItems = rungStartItems;
 		closingSold = rungSold;
 		rungSold = new HashMap<>();
+		closingTrade = rungTrade;
+		rungTrade = new HashMap<>();
 		rungDropsBy = new LinkedHashMap<>();
 		rung = r.index + 1;
 		kills.clear();
@@ -554,12 +568,13 @@ final class Attempt
 		res.drops = merged(closingDropsBy);
 		if (owned != null)
 		{
-			res.used = used(closingStartItems, res.drops, owned);
+			res.used = used(Money.sum(closingStartItems, closingTrade), res.drops, owned);
 			found.keySet().forEach(res.used::remove);
 			rungStartItems = new HashMap<>(owned);
 		}
 		res.sold = closingSold;
 		closingSold = new HashMap<>();
+		closingTrade = new HashMap<>();
 		closingDropsBy = new LinkedHashMap<>();
 		closingStartItems = new HashMap<>();
 		results.add(res);

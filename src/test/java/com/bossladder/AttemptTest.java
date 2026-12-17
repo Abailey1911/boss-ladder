@@ -402,4 +402,26 @@ public class AttemptTest
 		assertEquals(1_000_000_000L - 5_000_000, Money.afterTax(WHIP, 1_000_000_000L, 1)); // capped
 		assertEquals(5_000_000, Money.afterTax(ItemID.OSRS_BOND, 5_000_000, 1));
 	}
+
+	/** Selling the last boss's loot and buying gear before the next boss isn't supplies used. */
+	@Test
+	public void tradesAreNotSuppliesUsed()
+	{
+		Ladder l = Ladder.of(Ladder.pick(Ladder::onByDefault));
+		Attempt a = start(m());
+		a.killsPerBoss = 1;
+		a.rungStartItems = m(WHIP, 1, SHARK, 10, ItemID.COINS, 1_000);
+		// sold the whip, bought a helm with some of it, ate 3 sharks
+		a.trade(WHIP, -1);
+		a.trade(ItemID.COINS, 1_470_000);
+		a.trade(1163, 1);
+		a.trade(ItemID.COINS, -20_000);
+		Ladder.Rung first = l.rungs().get(0);
+		a.kills.put(first.bosses.get(0).name, 1);
+		a.finishRung(first, 0);
+		Attempt.RungResult r = a.closeRung(l, 0, m(SHARK, 7, ItemID.COINS, 1_451_000, 1163, 1));
+		assertEquals(3L, (long) r.used.get(SHARK));
+		assertEquals(1, r.used.size());
+		assertTrue(a.rungTrade.isEmpty() && a.closingTrade.isEmpty());
+	}
 }

@@ -101,6 +101,12 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "shotPanel", name = "Include the panel", description = "Add the Boss Ladder panel beside the game in screenshots (when the panel is open)", section = proof, position = 3)
+	default boolean shotPanel()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "shotPurchases", name = "Purchases", description = "Screenshot finished GE buys and shop buys", section = proof, position = 2)
 	default boolean shotPurchases()
 	{
