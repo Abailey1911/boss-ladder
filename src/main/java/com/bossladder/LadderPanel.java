@@ -281,7 +281,7 @@ class LadderPanel extends PluginPanel
 				JPanel tabs = new JPanel(new GridLayout(1, 2, 4, 0));
 				tabs.setAlignmentX(Component.LEFT_ALIGNMENT);
 				tabs.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, 30));
-				tabs.add(tab("Log (" + v.recent.size() + ")", !flagsTab, () -> flagsTab = false));
+				tabs.add(tab("Log (" + Math.max(v.recentTotal, v.recent.size()) + ")", !flagsTab, () -> flagsTab = false));
 				tabs.add(tab("Flags (" + v.openFlags + "/" + v.flags.size() + ")", flagsTab, () -> flagsTab = true));
 				body.add(tabs);
 				body.add(Box.createVerticalStrut(4));
@@ -439,7 +439,7 @@ class LadderPanel extends PluginPanel
 				{
 					logLines.remove(logLines.getComponentCount() - 1);
 				}
-				addLogMore(v.recent.size(), want.size());
+				addLogMore(Math.max(v.recentTotal, v.recent.size()), want.size());
 				logShown = want;
 				fitLog();
 				logLines.revalidate();
@@ -458,7 +458,7 @@ class LadderPanel extends PluginPanel
 			lines.add(logLine(line));
 			lines.add(Box.createVerticalStrut(3));
 		}
-		addLogMore(v.recent.size(), want.size());
+		addLogMore(Math.max(v.recentTotal, v.recent.size()), want.size());
 		JScrollPane sp = new JScrollPane(lines, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		logPane = sp;
 		sp.setBorder(BorderFactory.createEmptyBorder());

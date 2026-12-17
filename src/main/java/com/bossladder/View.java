@@ -98,6 +98,8 @@ final class View
 	List<FlagRow> flags = new ArrayList<>();
 	List<Split> splits = new ArrayList<>();
 	List<String> recent = new ArrayList<>();
+	/** How many lines the log has in all (recent holds only the newest the panel shows). */
+	int recentTotal;
 	List<Past> history = new ArrayList<>();
 	String pb = "";
 	/** Luck over finished bosses: loot vs what the wiki drop tables expect. Empty until one counts. */

@@ -655,7 +655,8 @@ public class BossLadderPlugin extends Plugin
 			bankUp = false;
 		}
 		boolean open = a != null && bankUp;
-		Map<Integer, Long> held = a == null ? null : Money.sum(inv, worn, a.bank, a.lootingBag);
+		// only needed while the bank is up: adding up the whole bank every tick of a run is wasted work
+		Map<Integer, Long> held = open ? Money.sum(inv, worn, a.bank, a.lootingBag) : null;
 		if (open && bankWasOpen && lastHeld != null)
 		{
 			Map<String, long[]> byPotion = new LinkedHashMap<>(); // potion -> {doses, gp per dose}
@@ -1893,7 +1894,9 @@ public class BossLadderPlugin extends Plugin
 			v.luckLoot = lk[0];
 			v.luckExpected = lk[1];
 			v.luck = Luck.percent(lk[0], lk[1]);
-			v.recent.addAll(a.recent);
+			// the panel shows the newest LOG_SHOWN lines; passing all 500 only made the change check slower
+			v.recent.addAll(a.recent.subList(0, Math.min(LadderPanel.LOG_SHOWN, a.recent.size())));
+			v.recentTotal = a.recent.size();
 		}
 		if (state != null)
 		{
