@@ -334,4 +334,62 @@ public class AttemptTest
 		assertEquals(1, lines.size());
 		assertEquals(1_000, gp[0]);
 	}
+
+	@Test
+	public void freeTeleportsLeaveTheStartingBankUnflagged()
+	{
+		int tab = 8013;
+		Attempt a = start(m(tab, 5, SHARK, 2));
+		List<String> taken = a.useStash(m(tab, 4, SHARK, 2), P, N, id -> id == tab);
+		assertTrue(taken.isEmpty());
+		assertTrue(a.taken.isEmpty());
+		assertEquals(0, a.owed);
+		assertEquals(4L, (long) a.stash.get(tab));
+		// putting it back isn't a refund of anything either
+		assertTrue(a.returnStash(m(tab, 5, SHARK, 2)).isEmpty());
+	}
+
+	@Test
+	public void pickedUpItemsCountForNothing()
+	{
+		Attempt a = start(m(ItemID.COINS, 1_000));
+		long before = a.currentTotal(m(ItemID.COINS, 1_000), P);
+		Money.add(a.found, WHIP, 1);
+		Money.add(a.found, ItemID.COINS, 500);
+		Map<Integer, Long> withThem = m(ItemID.COINS, 1_500, WHIP, 1);
+		assertEquals(before, a.currentTotal(withThem, P));
+		assertEquals(0, a.gp(withThem));
+		// lost again (dropped, given away): still nothing
+		assertEquals(before, a.currentTotal(m(ItemID.COINS, 1_000), P));
+		// sold: the coins they made don't count either
+		long[] r = a.realizeSale(WHIP, 1, 2_000_000, 1_500_000);
+		assertEquals(1, r[1]);
+		assertTrue(!a.found.containsKey(WHIP));
+		assertEquals(before, a.currentTotal(m(ItemID.COINS, 2_001_500), P));
+	}
+
+	@Test
+	public void soldDropsCountAtWhatTheySoldFor()
+	{
+		Attempt a = start(m(ItemID.COINS, 0));
+		Attempt.RungResult past = new Attempt.RungResult();
+		past.drops = m(SHARK, 5);
+		past.loot = 5_000;
+		a.results.add(past);
+		a.lootTotal = 5_000;
+		a.rungDropsBy.put("Boss", m(SHARK, 10));
+		a.rungLoot = 10_000;
+		a.lootTotal += 10_000;
+		// 12 sharks sold at 800 each: the current boss's 10 first, then 2 of the last boss's
+		long[] r = a.realizeSale(SHARK, 12, 9_600, 1_000);
+		assertEquals(12, r[1]);
+		assertEquals(8_000, a.rungLoot);
+		assertEquals(4_600, past.loot);
+		assertEquals(-400, r[0]);
+		assertEquals(12_600, a.lootTotal);
+		// the rest of the last boss's 5; anything beyond the drops isn't loot
+		r = a.realizeSale(SHARK, 5, 6_000, 1_000);
+		assertEquals(3, r[1]);
+		assertEquals(5_200, past.loot);
+	}
 }

@@ -14,7 +14,13 @@ each, and gear up only with what the bosses drop.
   or rarer is marked as a spoon), and the supplies it cost item by item.
 - **Money**: loot from each boss, current total, GP from bosses, and supplies used per boss
   (what you had at the start of the boss, plus its loot, minus what you have now).
-- **Buys**: GE buys and sells and shop buys (Barrows gloves, Perdu and the like) are logged.
+- **Buys**: GE buys and sells and shop buys (Barrows gloves, Perdu and the like) are logged, at the prices you
+  actually paid and got: supplies you bought cost what you paid for them, and boss drops you sell count as loot
+  at what they sold for.
+- **Not yours**: items picked up off the ground that weren't your drop (a drop party, someone else's loot) count for
+  nothing, kept, banked, lost or sold.
+- **Teleports are free** (on by default): tabs, teleport jewellery and diary teleport items aren't charged or flagged
+  when taken from the starting bank, and using them isn't counted as supplies.
 - **Luck meter**: loot from each boss against what the OSRS Wiki drop tables expect from that kill,
   per boss and for the run so far ("Luck 132%"). Bosses without a usable table (Chambers of Xeric
   and Tombs of Amascut, which pay out by points, plus Jad, Zuk and Sol Heredit) are left out of it.

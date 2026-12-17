@@ -39,9 +39,13 @@ import net.runelite.api.GrandExchangeOffer;
 import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
+import net.runelite.api.Tile;
+import net.runelite.api.TileItem;
 import net.runelite.api.WorldType;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.ActorDeath;
@@ -51,6 +55,7 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GrandExchangeOfferChanged;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
@@ -544,6 +549,7 @@ public class BossLadderPlugin extends Plugin
 			if (a != null)
 			{
 				shopCheck(a, inv, now);
+				foundCheck(a, inv, now);
 			}
 			inv = now;
 		}
@@ -582,7 +588,7 @@ public class BossLadderPlugin extends Plugin
 					log(a, "INFO", "Starting bank corrected: " + dropped + " bank placeholders had been counted as items");
 				}
 				a.bank = now;
-				List<String> used = a.useStash(now, x -> price(a, x), this::name);
+				List<String> used = a.useStash(now, x -> price(a, x), this::name, this::freeTeleport);
 				if (!used.isEmpty())
 				{
 					// flagged together when the bank closes (see bankClosed)
@@ -748,11 +754,133 @@ public class BossLadderPlugin extends Plugin
 		{
 			return;
 		}
+		// what was paid counts, not the GE guide: split the coins over what came in by guide value
+		Map<Integer, Long> owned = owned(a);
+		long guide = 0, adj = 0;
+		Map<Integer, Long> gained = new HashMap<>();
+		for (Map.Entry<Integer, Long> e : after.entrySet())
+		{
+			long d = e.getValue() - before.getOrDefault(e.getKey(), 0L);
+			if (d > 0 && e.getKey() != ItemID.COINS)
+			{
+				gained.put(e.getKey(), d);
+				guide += price(a, e.getKey()) * d;
+			}
+		}
+		for (Map.Entry<Integer, Long> e : gained.entrySet())
+		{
+			long share = guide > 0 ? -coins * price(a, e.getKey()) * e.getValue() / guide : -coins / gained.size();
+			adj += paidFor(a, e.getKey(), e.getValue(), share, owned.getOrDefault(e.getKey(), 0L));
+		}
+		if (a.closingRung >= 0)
+		{
+			a.closingStartTotal += adj;
+		}
+		else
+		{
+			a.rungStartTotal += adj;
+		}
 		String text = "Bought " + String.join(", ", got) + " for " + Money.gp(-coins) + " (shop)";
 		log(a, "BUY", text);
 		if (config.shotPurchases() || config.postPurchases())
 		{
 			shot(a, "buy", "Attempt #" + a.number + " · purchase", text, 0x5B8DEF, config.postPurchases(), config.shotPurchases() ? 1 : 0);
+		}
+	}
+
+	/**
+	 * Bought qty of an item for paid in all, holding heldBefore of it (all of it, starting bank too) before. What the
+	 * run holds of it is valued at the average price paid from now on, so using it costs what it cost. Returns the
+	 * change to the boss's start total that keeps the buy itself out of loot and supplies.
+	 */
+	private long paidFor(Attempt a, int id, long qty, long paid, long heldBefore)
+	{
+		long old = price(a, id);
+		if (qty <= 0 || freeTeleport(id) || id == ItemID.COINS)
+		{
+			return old * qty - paid;
+		}
+		long held = Math.max(0, heldBefore - a.stash.getOrDefault(id, 0L) - a.found.getOrDefault(id, 0L));
+		long now = Math.round((held * (double) old + paid) / (held + qty));
+		a.prices.put(id, now);
+		return (held + qty) * now - held * old - paid;
+	}
+
+	/** Ground items you went to pick up that weren't yours: item -> {quantity on the ground, tick the click expires}. */
+	private final Map<Integer, long[]> pendingFound = new HashMap<>();
+
+	/**
+	 * "Take" on a ground item that isn't yours (a drop party, someone else's drop, a world spawn): when it lands in
+	 * the inventory it is set aside as found and counts for nothing.
+	 */
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked e)
+	{
+		MenuAction act = e.getMenuAction();
+		if (active() == null || act == null || !act.name().startsWith("GROUND_ITEM_") || !"Take".equals(e.getMenuOption()))
+		{
+			return;
+		}
+		WorldView wv = client.getTopLevelWorldView();
+		if (wv == null)
+		{
+			return;
+		}
+		Tile[][][] tiles = wv.getScene().getTiles();
+		int x = e.getParam0(), y = e.getParam1(), z = wv.getPlane();
+		if (z < 0 || z >= tiles.length || x < 0 || x >= tiles[z].length || y < 0 || y >= tiles[z][x].length || tiles[z][x][y] == null)
+		{
+			return;
+		}
+		List<TileItem> items = tiles[z][x][y].getGroundItems();
+		if (items == null)
+		{
+			return;
+		}
+		for (TileItem ti : items)
+		{
+			if (ti.getId() == e.getId())
+			{
+				if (ti.getOwnership() != TileItem.OWNERSHIP_SELF)
+				{
+					pendingFound.put(itemManager.canonicalize(ti.getId()), new long[]{ti.getQuantity(), tick + 50});
+				}
+				return;
+			}
+		}
+	}
+
+	/** Items from a pending "Take" that turned up in the inventory are set aside as found. */
+	private void foundCheck(Attempt a, Map<Integer, Long> before, Map<Integer, Long> after)
+	{
+		if (pendingFound.isEmpty())
+		{
+			return;
+		}
+		Map<Integer, Long> bossDrops = Money.sum(Attempt.merged(a.rungDropsBy), Attempt.merged(a.closingDropsBy));
+		for (Map.Entry<Integer, long[]> p : new ArrayList<>(pendingFound.entrySet()))
+		{
+			long[] v = p.getValue();
+			if (tick > v[1])
+			{
+				pendingFound.remove(p.getKey());
+				continue;
+			}
+			long got = after.getOrDefault(p.getKey(), 0L) - before.getOrDefault(p.getKey(), 0L);
+			if (got <= 0)
+			{
+				continue;
+			}
+			pendingFound.remove(p.getKey());
+			if (bossDrops.containsKey(p.getKey()))
+			{
+				continue; // a ladder boss dropped this: it's loot already counted
+			}
+			long n = Math.min(got, v[0]);
+			Money.add(a.found, p.getKey(), n);
+			log(a, "FOUND", "Picked up " + n + " x " + name(p.getKey()) + " that wasn't your drop (a drop party, someone else's): not counted");
+			dirty = true;
+			requestSave();
 		}
 	}
 
@@ -803,8 +931,22 @@ public class BossLadderPlugin extends Plugin
 			{
 				boolean buy = isBuy(o.getState());
 				String text = (buy ? "Bought " : "Sold ") + dq + " x " + name(o.getItemId()) + " for " + Money.gp(dg) + " (GE)";
-				// Trading at a price other than the frozen one isn't loot or supplies: keep the boss totals level.
-				long frozen = price(a, itemManager.canonicalize(o.getItemId())) * dq, adj = buy ? frozen - dg : dg - frozen;
+				int id = itemManager.canonicalize(o.getItemId());
+				long unit = price(a, id), adj;
+				if (buy)
+				{
+					// what it cost counts, not the GE guide: what you hold of it is now valued at the average paid
+					Long held = owned(a).get(id);
+					adj = paidFor(a, id, dq, dg, Math.max(0, (held == null ? 0 : held) - dq));
+				}
+				else
+				{
+					// boss drops count at what they really sold for; anything else sold off the guide price is
+					// neither loot nor supplies, so the boss totals stay level
+					long[] sold = a.realizeSale(id, dq, dg, unit);
+					long rest = dq - sold[1];
+					adj = sold[0] + (rest > 0 ? dg * rest / dq - unit * rest : 0);
+				}
 				if (a.closingRung >= 0)
 				{
 					a.closingStartTotal += adj;

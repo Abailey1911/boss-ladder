@@ -184,7 +184,8 @@ public class OverlayPreviewTest
 	public void teleportItems()
 	{
 		for (String t : new String[]{"Teleport to house", "Varrock teleport", "Ring of dueling(8)", "Games necklace(8)", "Amulet of glory(4)",
-			"Skills necklace(6)", "Royal seed pod", "Ectophial", "Xeric's talisman", "Lumberyard teleport", "Eternal teleport crystal"})
+			"Skills necklace(6)", "Royal seed pod", "Ectophial", "Xeric's talisman", "Lumberyard teleport", "Eternal teleport crystal",
+			"Cowbell amulet", "Ring of shadows", "Ardougne cloak 4", "Pharaoh's sceptre (3)", "Max cape"})
 		{
 			assertTrue(t, Teleports.is(t));
 		}

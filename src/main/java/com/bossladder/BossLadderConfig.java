@@ -70,8 +70,8 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "freeTeleports", name = "Teleports are free", description = "Teleport tabs, scrolls and teleport jewellery (glory, dueling, games necklace...) are worth nothing to the ladder:"
-		+ " taking them from your starting bank isn't charged and using them isn't counted as supplies", section = rules, position = 10)
+	@ConfigItem(keyName = "freeTeleports", name = "Teleports are free", description = "Teleport tabs, scrolls, teleport jewellery (glory, dueling, games necklace...) and diary teleport items are worth nothing to the ladder:"
+		+ " taking them from your starting bank isn't charged or flagged, and using them isn't counted as supplies", section = rules, position = 10)
 	default boolean freeTeleports()
 	{
 		return true;

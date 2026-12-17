@@ -46,6 +46,8 @@ final class Attempt
 		Map<Integer, Long> used = new HashMap<>();
 		/** The drops again, by the boss (or "Clue rewards") they came from: the Dagannoth Kings share a rung. */
 		Map<String, Map<Integer, Long>> dropsBy = new LinkedHashMap<>();
+		/** Drops of this rung already sold: each one is re-valued at its sale price once. */
+		Map<Integer, Long> sold = new HashMap<>();
 	}
 
 	static final class Flag
@@ -119,6 +121,15 @@ final class Attempt
 	Map<String, Integer> clues = new HashMap<>();
 	/** The last lines of the log, for the panel. */
 	List<String> recent = new ArrayList<>();
+	/**
+	 * Items picked up off the ground that weren't this run's to pick up (a drop party, someone else's drop): item ->
+	 * quantity. They count for nothing, kept or lost; coins from selling them don't count either.
+	 */
+	Map<Integer, Long> found = new HashMap<>();
+	long foundCoins;
+	/** Drops of the current and closing rungs already sold (see RungResult.sold). */
+	Map<Integer, Long> rungSold = new HashMap<>();
+	Map<Integer, Long> closingSold = new HashMap<>();
 
 	boolean active()
 	{
@@ -141,12 +152,31 @@ final class Attempt
 	 */
 	List<String> useStash(Map<Integer, Long> bankNow, Prices p, Names names)
 	{
+		return useStash(bankNow, p, names, id -> false);
+	}
+
+	/** As above; items that are free (teleports, with "Teleports are free" on) leave the starting bank without a charge or a flag. */
+	List<String> useStash(Map<Integer, Long> bankNow, Prices p, Names names, java.util.function.IntPredicate free)
+	{
 		List<String> out = new ArrayList<>();
 		for (Map.Entry<Integer, Long> e : new ArrayList<>(stash.entrySet()))
 		{
 			long have = bankNow.getOrDefault(e.getKey(), 0L);
 			if (have >= e.getValue())
 			{
+				continue;
+			}
+			if (free.test(e.getKey()))
+			{
+				// no charge, no flag: it just stops being part of the starting bank
+				if (have <= 0)
+				{
+					stash.remove(e.getKey());
+				}
+				else
+				{
+					stash.put(e.getKey(), have);
+				}
 				continue;
 			}
 			long unit = p.of(e.getKey()), used = e.getValue() - have, cost = used * unit;
@@ -377,12 +407,29 @@ final class Attempt
 
 	long currentTotal(Map<Integer, Long> owned, Prices p)
 	{
-		return value(owned, p) - value(stash, p) - outside + potionValue;
+		return value(owned, p) - value(stash, p) - foundValue(owned, p) - outside - foundCoins + potionValue;
+	}
+
+	/** What the picked-up items still held are worth (they don't count). */
+	long foundValue(Map<Integer, Long> owned, Prices p)
+	{
+		long v = 0;
+		for (Map.Entry<Integer, Long> e : found.entrySet())
+		{
+			v += p.of(e.getKey()) * foundHeld(e.getKey(), owned);
+		}
+		return v;
+	}
+
+	/** How many of a picked-up item are still held, beyond the starting bank's. */
+	long foundHeld(int id, Map<Integer, Long> owned)
+	{
+		return Math.min(found.getOrDefault(id, 0L), Math.max(0, owned.getOrDefault(id, 0L) - stash.getOrDefault(id, 0L)));
 	}
 
 	long gp(Map<Integer, Long> owned)
 	{
-		return owned.getOrDefault(ItemID.COINS, 0L) - stash.getOrDefault(ItemID.COINS, 0L) - outside;
+		return owned.getOrDefault(ItemID.COINS, 0L) - stash.getOrDefault(ItemID.COINS, 0L) - foundHeld(ItemID.COINS, owned) - outside - foundCoins;
 	}
 
 	/** Supplies used on the boss being fought (or just killed), given the current total. */
@@ -413,6 +460,8 @@ final class Attempt
 		closingKilledAt = now;
 		closingDropsBy = rungDropsBy;
 		closingStartItems = rungStartItems;
+		closingSold = rungSold;
+		rungSold = new HashMap<>();
 		rungDropsBy = new LinkedHashMap<>();
 		rung = r.index + 1;
 		kills.clear();
@@ -506,8 +555,11 @@ final class Attempt
 		if (owned != null)
 		{
 			res.used = used(closingStartItems, res.drops, owned);
+			found.keySet().forEach(res.used::remove);
 			rungStartItems = new HashMap<>(owned);
 		}
+		res.sold = closingSold;
+		closingSold = new HashMap<>();
 		closingDropsBy = new LinkedHashMap<>();
 		closingStartItems = new HashMap<>();
 		results.add(res);
@@ -515,6 +567,69 @@ final class Attempt
 		rungStartTotal = total;
 		rungStartedAt = closingKilledAt;
 		return res;
+	}
+
+	/**
+	 * Sold qty of an item for gp in all while it was valued at unit each. Picked-up items go first: they never
+	 * counted, so neither do their coins. Then boss drops not sold yet, newest boss first: their loot counts at
+	 * what they really sold for. Returns {change to finished bosses' loot, quantity covered}.
+	 */
+	long[] realizeSale(int id, long qty, long gp, long unit)
+	{
+		if (qty <= 0)
+		{
+			return new long[]{0, 0};
+		}
+		long left = qty, past = 0;
+		long f = Math.min(left, found.getOrDefault(id, 0L));
+		if (f > 0)
+		{
+			foundCoins += gp * f / qty;
+			found.merge(id, -f, Long::sum);
+			found.remove(id, 0L);
+			left -= f;
+		}
+		long[] c;
+		if (closingRung < 0)
+		{
+			c = realizeIn(merged(rungDropsBy), rungSold, id, left, qty, gp, unit);
+			left -= c[0];
+			rungLoot += c[1];
+			lootTotal += c[1];
+		}
+		else
+		{
+			c = realizeIn(merged(closingDropsBy), closingSold, id, left, qty, gp, unit);
+			left -= c[0];
+			closingLoot += c[1];
+			lootTotal += c[1];
+		}
+		for (int i = results.size() - 1; i >= 0 && left > 0; i--)
+		{
+			RungResult r = results.get(i);
+			if (r.sold == null)
+			{
+				r.sold = new HashMap<>();
+			}
+			c = realizeIn(r.drops, r.sold, id, left, qty, gp, unit);
+			left -= c[0];
+			r.loot += c[1];
+			lootTotal += c[1];
+			past += c[1];
+		}
+		return new long[]{past, qty - left};
+	}
+
+	/** Up to want of an item's unsold drops in one rung: {how many, change in their value}. */
+	private static long[] realizeIn(Map<Integer, Long> drops, Map<Integer, Long> sold, int id, long want, long qty, long gp, long unit)
+	{
+		long n = Math.min(want, Math.max(0, drops.getOrDefault(id, 0L) - sold.getOrDefault(id, 0L)));
+		if (n <= 0)
+		{
+			return new long[]{0, 0};
+		}
+		Money.add(sold, id, n);
+		return new long[]{n, gp * n / qty - unit * n};
 	}
 
 	/** Loot that turns up after its rung closed (a raid chest opened later): credit that rung. */
