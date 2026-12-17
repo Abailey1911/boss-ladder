@@ -1153,11 +1153,13 @@ public class BossLadderPlugin extends Plugin
 		{
 			long[] lk = a.luck();
 			String overall = Luck.percent(lk[0], lk[1]);
-			shot(a, "split", "Attempt #" + a.number + " · Boss " + res.number + " " + res.title + " done",
+			// text only: the summary is sent when the boss is closed out (often later, at the bank), so a
+			// screenshot then shows nothing to do with the boss; the drop post already has the kill
+			poster.post(config.webhookUrl(), "Attempt #" + a.number + " · Boss " + res.number + " " + res.title + " done",
 				"Loot " + Money.gp(res.loot) + (res.expected > 0 ? " (expected " + Money.gp(res.expected) + ", luck " + Luck.percent(res.loot, res.expected) + ")" : "")
 					+ "\nSupplies " + Money.gp(Math.max(0, res.supplies)) + " · time " + Money.duration(res.killedAt - a.startedAt)
 					+ "\nCurrent total " + Money.gp(total) + " · GP " + Money.gp(a.gp(owned)) + (overall.isEmpty() ? "" : " · run luck " + overall) + flagNote(a),
-				0x3498DB, true, 0);
+				0x3498DB, null);
 		}
 		if (res.index == ladder.rungs().size() - 1)
 		{
