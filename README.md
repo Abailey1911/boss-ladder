@@ -18,13 +18,13 @@ each, and gear up only with what the bosses drop.
 - **Luck meter**: loot from each boss against what the OSRS Wiki drop tables expect from that kill,
   per boss and for the run so far ("Luck 132%"). Bosses without a usable table (Chambers of Xeric
   and Tombs of Amascut, which pay out by points, plus Jad, Zuk and Sol Heredit) are left out of it.
-- **Proof**: a screenshot of every boss drop, death and rule flag, and a log where each line carries
+- **Proof**: a screenshot of every boss drop and death, and a log where each line carries
   the hash of the line before it, so edits show up ("Check log" in the panel also checks every screenshot against the hash logged with it, and
   that no lines were cut off the end).
 - **Flags**: kills out of order, extra kills, loot from the wrong boss, clue rewards from clues no
   ladder boss dropped, wealth that came from nowhere, and spending more than the bosses gave.
-- **Discord** (optional): post drops, each finished boss (loot, supplies, time, luck), deaths and
-  flags to a channel webhook as they happen.
+- **Discord** (optional): post drops, each finished boss (loot, supplies, time, luck) and deaths
+  to a channel webhook as they happen. Rule flags stay in the log; the posts show how many are open.
 
 Crystal shards are valued at what they make as divine super combat potions, so Gauntlet and Zalcano
 shards count as loot.

@@ -1156,7 +1156,7 @@ public class BossLadderPlugin extends Plugin
 			shot(a, "split", "Attempt #" + a.number + " · Boss " + res.number + " " + res.title + " done",
 				"Loot " + Money.gp(res.loot) + (res.expected > 0 ? " (expected " + Money.gp(res.expected) + ", luck " + Luck.percent(res.loot, res.expected) + ")" : "")
 					+ "\nSupplies " + Money.gp(Math.max(0, res.supplies)) + " · time " + Money.duration(res.killedAt - a.startedAt)
-					+ "\nCurrent total " + Money.gp(total) + " · GP " + Money.gp(a.gp(owned)) + (overall.isEmpty() ? "" : " · run luck " + overall),
+					+ "\nCurrent total " + Money.gp(total) + " · GP " + Money.gp(a.gp(owned)) + (overall.isEmpty() ? "" : " · run luck " + overall) + flagNote(a),
 				0x3498DB, true, 0);
 		}
 		if (res.index == ladder.rungs().size() - 1)
@@ -1189,9 +1189,11 @@ public class BossLadderPlugin extends Plugin
 		String where = r == null ? "" : " on boss " + r.number() + " " + r.title();
 		String text = (pk ? "Died to a player" : safe ? "Died (safe death)" : "Died") + where + (ends ? ": attempt over" : ": attempt goes on");
 		log(a, "DEATH", text);
-		if (config.shotDeaths() || webhookOn())
+		// a death that ends the run is shown by the "Attempt #N over" post (same moment, same screenshot),
+		// so it isn't posted twice
+		if (!ends && (config.shotDeaths() || webhookOn()))
 		{
-			shot(a, "death", "Attempt #" + a.number + " · " + (ends ? "attempt over" : "death"), text, 0xC0392B, true, 0);
+			shot(a, "death", "Attempt #" + a.number + " · death", text, 0xC0392B, true, 0);
 		}
 		if (ends)
 		{
@@ -1205,26 +1207,17 @@ public class BossLadderPlugin extends Plugin
 		a.flag(kind, text, amount, System.currentTimeMillis());
 		log(a, "FLAG", text);
 		chat("Flagged: " + text);
-		String title = "Attempt #" + a.number + " · flagged";
-		if (tick - lastFlagShotTick < FLAG_SHOT_GAP)
-		{
-			// Flags can come in bursts (one per item taken from the bank): a ~2 MB screenshot for each one
-			// hitched the game, so within the gap the flag is posted as text only.
-			if (webhookOn())
-			{
-				poster.post(config.webhookUrl(), title, text, 0xE67E22, null);
-			}
-		}
-		else if (config.shotFlags() || webhookOn())
-		{
-			lastFlagShotTick = tick;
-			shot(a, "flag", title, text, 0xE67E22, true, 1);
-		}
+		// Flags stay in the log and the panel only: no screenshot, no Discord post. The boss-done and
+		// attempt-over posts carry the open flag count, which the clan site's ladder board reads.
+		dirty = true;
 	}
 
-	/** At most one flag screenshot per 50 ticks (30 seconds). */
-	private static final int FLAG_SHOT_GAP = 50;
-	private int lastFlagShotTick = -FLAG_SHOT_GAP;
+	/** " · 2 open flags" for a Discord post, or "" when there are none. */
+	private static String flagNote(Attempt a)
+	{
+		int n = a.openFlags();
+		return n == 0 ? "" : " · " + n + " open flag" + (n == 1 ? "" : "s");
+	}
 
 	private void end(Attempt a, String reason)
 	{
@@ -1262,7 +1255,7 @@ public class BossLadderPlugin extends Plugin
 		log(a, "END", "Attempt #" + a.number + " over: " + reason + ". " + s.bossesDone + "/" + s.bossCount + " bosses, loot " + Money.gp(a.lootTotal) + ", total " + Money.gp(total));
 		if (webhookOn())
 		{
-			shot(a, "end", "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total), 0x7F8C8D, true, 0);
+			shot(a, "end", "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total) + flagNote(a), 0x7F8C8D, true, 0);
 		}
 		chat("Attempt #" + a.number + " over: " + reason);
 		saveNow();

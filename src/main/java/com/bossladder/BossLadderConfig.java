@@ -107,13 +107,7 @@ public interface BossLadderConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(keyName = "shotFlags", name = "Rule flags", description = "Screenshot anything the plugin flags, like loot from a boss out of order", section = proof, position = 3)
-	default boolean shotFlags()
-	{
-		return true;
-	}
-
-	@ConfigItem(keyName = "webhook", name = "Post to Discord", description = "Send drops, boss splits (with luck), deaths and rule flags to a Discord channel webhook as they happen",
+	@ConfigItem(keyName = "webhook", name = "Post to Discord", description = "Send drops, boss splits (with luck) and deaths to a Discord channel webhook as they happen. Rule flags stay in the log; posts show how many are open",
 		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers",
 		section = discord, position = 0)
 	default boolean webhook()
