@@ -80,6 +80,15 @@ public class LuckTest
 	}
 
 	@Test
+	public void luckInDiscordPosts()
+	{
+		assertEquals(" · Luck 167% (run 137%)", Luck.post("167%", "137%"));
+		assertEquals(" · Run luck 137%", Luck.post("", "137%"));
+		assertEquals(" · Luck 167%", Luck.post("167%", ""));
+		assertEquals("", Luck.post("", ""));
+	}
+
+	@Test
 	public void unknownBossMeansNoExpectation()
 	{
 		Ladder l = Ladder.of(Ladder.pick(n -> true));

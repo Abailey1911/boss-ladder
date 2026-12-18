@@ -162,6 +162,12 @@ final class Luck
 		return sum;
 	}
 
+	/** " · Luck 167% (run 137%)" for a Discord post; leaves out whichever has nothing to compare against. */
+	static String post(String boss, String run)
+	{
+		return boss.isEmpty() ? run.isEmpty() ? "" : " · Run luck " + run : " · Luck " + boss + (run.isEmpty() ? "" : " (run " + run + ")");
+	}
+
 	/** "132%", or "" when nothing to compare against. */
 	static String percent(long loot, long expected)
 	{

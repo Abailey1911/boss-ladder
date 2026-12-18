@@ -1556,10 +1556,40 @@ public class BossLadderPlugin extends Plugin
 		if (config.shotDrops() || webhookOn())
 		{
 			shot(a, "drop", who(a) + "Attempt #" + a.number + " · Boss " + r.number() + " " + r.title() + " · " + Money.gp(value) + " gp",
-				"Loot **" + Money.gp(value) + "** · Total " + Money.gp(total) + flagNote(a) + "\n" + String.join("\n", lines), 0x3FAE5A, true, 2);
+				"Loot **" + Money.gp(value) + "** · Total " + Money.gp(total) + dropLuck(a, r, b, value) + flagNote(a) + "\n" + String.join("\n", lines), 0x3FAE5A, true, 2);
 		}
 		dirty = true;
 		requestSave();
+	}
+
+	/** This kill's luck and the run's with it, for the drop post. The boss isn't in the finished results yet, so it's added here. */
+	private String dropLuck(Attempt a, Ladder.Rung r, Ladder.Boss b, long value)
+	{
+		if (luck == null)
+		{
+			return "";
+		}
+		long[] run = a.luck();
+		if (r.index == a.closingRung || r.index == a.rung)
+		{
+			long expected = 0;
+			for (Ladder.Boss x : r.bosses)
+			{
+				long per = luck.perKill(x.name, i -> evPrice(a, i));
+				if (per <= 0)
+				{
+					expected = 0;
+					break;
+				}
+				expected += per * (r.index == a.closingRung ? a.killsPerBoss : a.kills.getOrDefault(x.name, 0));
+			}
+			if (expected > 0)
+			{
+				run[0] += r.index == a.closingRung ? a.closingLoot : a.rungLoot;
+				run[1] += expected;
+			}
+		}
+		return Luck.post(Luck.percent(value, luck.perKill(b.name, i -> evPrice(a, i))), Luck.percent(run[0], run[1]));
 	}
 
 	/** A clue casket opened: counts as loot if a ladder boss dropped that clue this attempt. */
@@ -1743,7 +1773,7 @@ public class BossLadderPlugin extends Plugin
 		log(a, "END", "Attempt #" + a.number + " over: " + reason + ". " + s.bossesDone + "/" + s.bossCount + " bosses, loot " + Money.gp(a.lootTotal) + ", total " + Money.gp(total));
 		if (webhookOn())
 		{
-			shot(a, "end", who(a) + "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total) + flagNote(a), 0x7F8C8D, true, 0);
+			shot(a, "end", who(a) + "Attempt #" + a.number + " over", reason + "\n" + s.bossesDone + "/" + s.bossCount + " bosses · loot " + Money.gp(a.lootTotal) + " · total " + Money.gp(total) + (s.luckExpected > 0 ? " · luck " + Luck.percent(s.luckLoot, s.luckExpected) : "") + flagNote(a), 0x7F8C8D, true, 0);
 		}
 		chat("Attempt #" + a.number + " over: " + reason);
 		saveNow();

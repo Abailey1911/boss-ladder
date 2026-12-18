@@ -39,7 +39,7 @@ each, and gear up only with what the bosses drop.
   from clues no ladder boss dropped, wealth that came from nowhere, and spending more than the bosses gave.
 - **Discord** (optional): each boss's drop ("Pho K · Attempt #2 · Boss #1 Brutus · 348 gp", with a
   screenshot), the end of an attempt, and a flag when a boss is started carrying starting-bank items.
-  Everything else stays in the log; the posts show how many flags are open.
+  Everything else stays in the log; the posts show your luck and how many flags are open.
 
 Crystal shards are valued at what they make as divine super combat potions, so Gauntlet and Zalcano
 shards count as loot.
