@@ -58,6 +58,8 @@ public class PanelPreviewTest
 		v.banked.add(item(556, "Air rune", 475, 2_900, "", false));
 		v.banked.add(item(0, "Prayer potion doses", 4, 0, "", false));
 		v.bankedValue = 101_500;
+		v.owed = 8_010;
+		v.canPay = 68;
 		v.splits.add(split("#1", "Brutus", "6:10", 12_300, 2_000, "140%"));
 		v.splits.add(split("#2", "Obor", "14:52", 4_100, 9_800, "60%"));
 		View.Split barrows = split("#3", "Barrows", "31:05", 210_000, 30_100, "91%");

@@ -208,13 +208,15 @@ class LadderPanel extends PluginPanel
 			}
 			if (v.active && v.owed > 0)
 			{
-				body.add(row("Owed to your bank", Money.exact(v.owed), RED));
-				JButton pay = new JButton(v.canPay >= v.owed ? "Pay back " + Money.exact(v.owed) : "Deposit " + Money.exact(v.owed - v.canPay) + (v.canPay > 0 ? " more" : "") + " to pay back");
-				pay.setEnabled(v.canPay >= v.owed);
-				pay.setToolTipText("Moves coins you deposited into the starting bank to settle what you took out. Putting the items back works too.");
-				pay.addActionListener(e -> plugin.payBack());
-				body.add(Box.createVerticalStrut(4));
-				body.add(left(pay));
+				// the run's coins in the bank cover it, or the player has to deposit the rest
+				boolean covered = v.canPay >= v.owed;
+				JPanel owe = row(covered ? "Set aside for your bank" : "Owed to your bank", Money.exact(v.owed), covered ? Color.LIGHT_GRAY : RED);
+				owe.setToolTipText("For what you took from your starting bank. It comes out of the run's coins in the bank when you start the next boss; putting the items back before then clears it.");
+				body.add(owe);
+				if (!covered)
+				{
+					body.add(text("Deposit " + Money.exact(v.owed - v.canPay) + (v.canPay > 0 ? " more" : "") + " coins to cover it", new Color(240, 160, 60)));
+				}
 			}
 			if (!v.banked.isEmpty())
 			{

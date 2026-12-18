@@ -125,9 +125,9 @@ class LadderOverlay extends Overlay
 			new Box("Total", Money.gp(v.total), YELLOW, "GP " + Money.gp(v.gp) + (v.outside > 0 ? " · out " + Money.gp(v.outside) : "")),
 			new Box(v.lootIsLast ? "Last loot" : "Loot", Money.gp(v.loot), GREEN, (v.luck.isEmpty() ? "" : "Luck " + v.luck + " · ") + v.bossesDone + "/" + v.bossCount),
 			new Box("Supplies", Money.gp(Math.max(0, v.supplies)), RED, v.openFlags > 0 ? v.openFlags + " flag" + (v.openFlags == 1 ? "" : "s") : v.elapsed)));
-		if (v.active && v.owed > 0)
+		if (v.active && v.owed > v.canPay)
 		{
-			list.add(new Box("Owe bank", Money.gp(v.owed), RED, v.canPay >= v.owed ? "Pay back in the panel" : "Deposit coins, Pay back"));
+			list.add(new Box("Owe bank", Money.gp(v.owed - v.canPay), RED, "Deposit coins to cover it"));
 		}
 		return list;
 	}

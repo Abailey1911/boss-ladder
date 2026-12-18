@@ -751,6 +751,10 @@ public class BossLadderPlugin extends Plugin
 		a.runInBank().forEach((id, n) ->
 		{
 			long own = n - Math.min(n, a.found.getOrDefault(id, 0L));
+			if (id == ItemID.COINS)
+			{
+				own -= Math.min(own, a.owed); // set aside for the starting bank: not the run's to take out
+			}
 			if (own > 0 && !freeTeleport(id) && !junk(name(id)))
 			{
 				out.add(item(a, id, own, 0));
@@ -934,6 +938,7 @@ public class BossLadderPlugin extends Plugin
 			return;
 		}
 		a.checkedRung = r.index;
+		settle(a);
 		Map<Integer, Long> carried = Money.sum(inv, worn, a.lootingBag);
 		List<String> held = new ArrayList<>();
 		long gp = 0;
@@ -1854,41 +1859,29 @@ public class BossLadderPlugin extends Plugin
 		});
 	}
 
-	void payBack()
+	/**
+	 * Settles what's owed to the starting bank out of the run's coins in the bank, if they cover it. Done as a
+	 * boss starts: until then the amount is only set aside, so putting the items back still clears it.
+	 */
+	private void settle(Attempt a)
 	{
-		clientThread.invokeLater(() ->
+		long paid = a.payBack();
+		if (paid <= 0)
 		{
-			Attempt a = active();
-			if (a == null || a.owed <= 0)
+			return;
+		}
+		log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " out of the run's own coins in the bank (" + Money.gp(a.runCoinsInBank()) + " of them left)");
+		for (Attempt.Flag f : a.flags)
+		{
+			if ("outside".equals(f.kind) && !f.approved)
 			{
-				return;
+				f.approved = true;
+				f.text += ". Paid back in coins";
 			}
-			long owed = a.owed, paid = a.payBack();
-			if (paid <= 0)
-			{
-				hint = "You owe your bank " + Money.exact(owed) + ". Deposit " + Money.exact(owed - a.runCoinsInBank()) + " more coins, then press Pay back.";
-				chat(hint);
-			}
-			else
-			{
-				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " out of the run's own coins in the bank (" + Money.gp(a.runCoinsInBank()) + " of them left), nothing owed now");
-				if (a.owed == 0)
-				{
-					for (Attempt.Flag f : a.flags)
-					{
-						if ("outside".equals(f.kind) && !f.approved)
-						{
-							f.approved = true;
-							f.text += ". Paid back in coins";
-						}
-					}
-				}
-				chat("Paid your bank back " + Money.exact(paid) + " from the run's coins in the bank.");
-			}
-			dirty = true;
-			requestSave();
-			refresh();
-		});
+		}
+		chat("Paid your bank back " + Money.exact(paid) + " from the run's coins in the bank.");
+		dirty = true;
+		requestSave();
 	}
 
 	void setGeAck(boolean ack)
