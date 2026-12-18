@@ -34,6 +34,9 @@ final class View
 		long value;
 		String rate = "";
 		boolean spoon;
+		/** In the run's bank: how many can be sold back to the starting bank, and for how much in all. */
+		long sellQty;
+		long sellGp;
 		/** Which boss on a shared rung dropped it (the Dagannoth Kings); "" when there's only one. */
 		String from = "";
 	}

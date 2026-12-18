@@ -12,8 +12,10 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.Scrollable;
@@ -227,7 +229,7 @@ class LadderPanel extends PluginPanel
 					StringBuilder bk = new StringBuilder();
 					for (View.Item it : v.banked)
 					{
-						bk.append(it.id).append(it.name).append('x').append(it.qty).append('=').append(it.value).append('\n');
+						bk.append(it.id).append(it.name).append('x').append(it.qty).append('=').append(it.value).append('s').append(it.sellQty).append('=').append(it.sellGp).append('\n');
 					}
 					body.add(part("banked", bk.toString(), () -> banked(v)));
 				}
@@ -405,7 +407,11 @@ class LadderPanel extends PluginPanel
 			c.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 			c.setHorizontalAlignment(JLabel.CENTER);
 			c.setPreferredSize(new Dimension(40, 36));
-			c.setToolTipText(Money.exact(it.qty) + " x " + it.name + (it.value > 0 ? " (" + Money.gp(it.value) + ")" : ""));
+			c.setToolTipText(Money.exact(it.qty) + " x " + it.name + (it.value > 0 ? " (" + Money.gp(it.value) + ")" : "") + (v.active && it.sellQty > 0 ? ". Click to sell back to your bank" : ""));
+			if (v.active && it.sellQty > 0)
+			{
+				sellable(c, it);
+			}
 			if (it.id > 0 && itemManager != null)
 			{
 				itemManager.getImage(it.id, (int) Math.min(Integer.MAX_VALUE, it.qty), it.qty > 1).addTo(c);
@@ -419,6 +425,34 @@ class LadderPanel extends PluginPanel
 		}
 		g.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, g.getPreferredSize().height));
 		return g;
+	}
+
+	/** An item bought from the starting bank: outlined, and a click (either button) offers to sell it back. */
+	private void sellable(JLabel c, View.Item it)
+	{
+		c.setBorder(BorderFactory.createLineBorder(GOLD));
+		c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		JPopupMenu menu = new JPopupMenu();
+		if (it.sellQty > 1)
+		{
+			menu.add(sellItem("Sell back 1 for " + Money.exact(it.sellGp / it.sellQty), it.id, 1));
+		}
+		menu.add(sellItem("Sell back " + (it.sellQty > 1 ? "all " + Money.exact(it.sellQty) : it.name) + " for " + Money.exact(it.sellGp), it.id, it.sellQty));
+		c.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent e)
+			{
+				menu.show(c, e.getX(), e.getY());
+			}
+		});
+	}
+
+	private JMenuItem sellItem(String label, int id, long n)
+	{
+		JMenuItem m = new JMenuItem(label);
+		m.addActionListener(e -> plugin.sellBack(id, n));
+		return m;
 	}
 
 	private JPanel flags(View v)

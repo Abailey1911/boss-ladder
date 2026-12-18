@@ -57,6 +57,8 @@ public class PanelPreviewTest
 		v.banked.add(item(565, "Blood rune", 95, 28_100, "", false));
 		v.banked.add(item(556, "Air rune", 475, 2_900, "", false));
 		v.banked.add(item(0, "Prayer potion doses", 4, 0, "", false));
+		v.banked.get(1).sellQty = 4;
+		v.banked.get(1).sellGp = 3_100;
 		v.bankedValue = 101_500;
 		v.owed = 8_010;
 		v.canPay = 68;

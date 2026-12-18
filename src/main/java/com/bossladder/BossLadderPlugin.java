@@ -758,7 +758,10 @@ public class BossLadderPlugin extends Plugin
 			}
 			if (own > 0 && !freeTeleport(id) && !junk(name(id)))
 			{
-				out.add(item(a, id, own, 0));
+				View.Item it = item(a, id, own, 0);
+				it.sellQty = a.canSellBack(id);
+				it.sellGp = a.sellBackValue(id, it.sellQty);
+				out.add(it);
 			}
 		});
 		out.sort((x, y) -> Long.compare(y.value, x.value));
@@ -1972,6 +1975,29 @@ public class BossLadderPlugin extends Plugin
 		chat("Paid your bank back " + Money.exact(paid) + " from the run's coins in the bank.");
 		dirty = true;
 		requestSave();
+	}
+
+	/** "Sell back" on an item in the run's bank: it goes back to the starting bank for the coins paid for it. */
+	void sellBack(int id, long n)
+	{
+		clientThread.invokeLater(() ->
+		{
+			Attempt a = active();
+			if (a == null)
+			{
+				return;
+			}
+			long[] r = a.sellBack(id, n, x -> price(a, x));
+			if (r[0] <= 0)
+			{
+				return;
+			}
+			log(a, "SELLBACK", "Sold back to the starting bank: " + r[0] + " x " + name(id) + " for " + Money.gp(r[1]));
+			chat("Sold " + r[0] + " x " + name(id) + " back to your bank for " + Money.exact(r[1]) + " gp.");
+			dirty = true;
+			requestSave();
+			refresh();
+		});
 	}
 
 	void setGeAck(boolean ack)

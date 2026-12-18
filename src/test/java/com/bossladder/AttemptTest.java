@@ -494,6 +494,29 @@ public class AttemptTest
 		assertEquals(2_000, a.owed);
 	}
 
+	/** Something paid for goes back to the starting bank for the same coins; only what was bought from it can. */
+	@Test
+	public void sellingBack()
+	{
+		Attempt a = start(m(SHARK, 10, ItemID.COINS, 50_000));
+		a.bank = m(SHARK, 6, ItemID.COINS, 54_000);
+		a.useStash(a.bank, P, N);
+		assertEquals(0, a.canSellBack(SHARK));
+		assertEquals(4_000, a.payBack());
+		assertEquals(0, a.runCoinsInBank());
+		// one eaten, three banked along with a looted whip
+		a.bank = m(SHARK, 9, WHIP, 1, ItemID.COINS, 54_000);
+		long total = a.currentTotal(a.bank, P);
+		assertArrayEquals(new long[]{0, 0}, a.sellBack(WHIP, 1, P));
+		assertArrayEquals(new long[]{1, 1_000}, a.sellBack(SHARK, 1, P));
+		assertArrayEquals(new long[]{2, 2_000}, a.sellBack(SHARK, 99, P));
+		assertArrayEquals(new long[]{0, 0}, a.sellBack(SHARK, 1, P));
+		assertEquals(3_000, a.runCoinsInBank());
+		assertEquals(9L, (long) a.stash.get(SHARK));
+		assertEquals(total, a.currentTotal(a.bank, P));
+		assertEquals(0, a.owed);
+	}
+
 	@Test
 	public void junkIsLeftOutOfTheRunsBank()
 	{

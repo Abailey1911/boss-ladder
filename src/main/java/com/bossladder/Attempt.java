@@ -72,6 +72,8 @@ final class Attempt
 	Map<Integer, long[]> taken = new HashMap<>();
 	/** Taken items with no GE price, once the rest is paid for: there was nothing to pay, so they're still the starting bank's. */
 	Map<Integer, Long> unpriced = new HashMap<>();
+	/** Starting-bank items paid for in coins: item -> {quantity, gp paid}. Once back in the bank they can be sold back for that. */
+	Map<Integer, long[]> bought = new HashMap<>();
 	/** Inventory options that empty a charged item (a trident's runes, a blowpipe's darts and scales). */
 	static final List<String> EMPTY_OPTIONS = java.util.Arrays.asList("Uncharge", "Unload", "Dismantle");
 	/** "item:option" for items taken from the starting bank and not emptied that way yet: what's inside is the starting bank's. */
@@ -309,6 +311,54 @@ final class Attempt
 	}
 
 	/** Coins in the bank that belong to the run (beyond the starting bank's): what can pay the bank back. */
+	/** How many of an item can be sold back to the starting bank: bought from it, and the run has them in the bank. */
+	long canSellBack(int id)
+	{
+		long[] b = bought.get(id);
+		return b == null ? 0 : Math.min(b[0], Math.max(0, bank.getOrDefault(id, 0L) - stash.getOrDefault(id, 0L)));
+	}
+
+	/** What selling n of them back pays: what they cost. */
+	long sellBackValue(int id, long n)
+	{
+		long[] b = bought.get(id);
+		return b == null || b[0] <= 0 ? 0 : b[1] * n / b[0];
+	}
+
+	/**
+	 * Undoes paying for starting-bank items: up to n of them join the starting bank again and the coins paid
+	 * for them are the run's again. Returns {quantity, gp}, zeros if there's nothing to sell back.
+	 */
+	long[] sellBack(int id, long n, Prices p)
+	{
+		n = Math.min(n, canSellBack(id));
+		long gp = sellBackValue(id, n);
+		if (n <= 0 || stash.getOrDefault(ItemID.COINS, 0L) < gp)
+		{
+			return new long[]{0, 0};
+		}
+		long[] b = bought.get(id);
+		b[0] -= n;
+		b[1] -= gp;
+		if (b[0] <= 0)
+		{
+			bought.remove(id);
+		}
+		Money.add(stash, id, n);
+		Money.add(stash, ItemID.COINS, -gp);
+		// the item's price can have moved since (bought more of it): that's neither loot nor supplies
+		long adj = gp - n * p.of(id);
+		if (closingRung >= 0)
+		{
+			closingStartTotal += adj;
+		}
+		else
+		{
+			rungStartTotal += adj;
+		}
+		return new long[]{n, gp};
+	}
+
 	/** The run's own items in the bank: whatever it holds beyond the starting bank (coins too). */
 	Map<Integer, Long> runInBank()
 	{
@@ -350,6 +400,12 @@ final class Attempt
 			if (t[1] == 0)
 			{
 				Money.add(unpriced, id, t[0]);
+			}
+			else if (id != ItemID.COINS)
+			{
+				long[] b = bought.computeIfAbsent(id, k -> new long[2]);
+				b[0] += t[0];
+				b[1] += t[0] * t[1];
 			}
 		});
 		taken.clear();
