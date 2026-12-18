@@ -266,6 +266,11 @@ public class AttemptTest
 		long total = a.currentTotal(owned, P);
 		// nothing to pay with yet: the run has no coins in the bank
 		assertEquals(0, a.payBack());
+		// part of it isn't enough: nothing is paid, and putting the sharks back would still clear it
+		a.bank = m(SHARK, 6, ItemID.COINS, 50_034);
+		assertEquals(0, a.payBack());
+		assertEquals(4_000, a.owed);
+		assertEquals(1, a.taken.size());
 		// deposit 4k of run coins, then pay
 		a.bank = m(SHARK, 6, ItemID.COINS, 54_000);
 		owned = m(SHARK, 10, ItemID.COINS, 54_000);

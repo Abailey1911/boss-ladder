@@ -37,6 +37,12 @@ final class Money
 		return sign + trim(String.format(Locale.ROOT, "%.2f", a / 1_000_000_000d)) + "B";
 	}
 
+	/** To the coin: 7,980. For amounts the player has to type into a deposit box. */
+	static String exact(long v)
+	{
+		return String.format(Locale.ROOT, "%,d", v);
+	}
+
 	private static String trim(String s)
 	{
 		return s.contains(".") ? s.replaceAll("0+$", "").replaceAll("\\.$", "") : s;

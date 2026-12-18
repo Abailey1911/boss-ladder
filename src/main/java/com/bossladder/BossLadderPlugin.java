@@ -1825,12 +1825,12 @@ public class BossLadderPlugin extends Plugin
 			long owed = a.owed, paid = a.payBack();
 			if (paid <= 0)
 			{
-				hint = "Deposit " + Money.gp(owed) + " in coins into your bank first, then press Pay back.";
+				hint = "You owe your bank " + Money.exact(owed) + ". Deposit " + Money.exact(owed - a.runCoinsInBank()) + " more coins, then press Pay back.";
 				chat(hint);
 			}
 			else
 			{
-				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " out of the run's own coins in the bank (" + Money.gp(a.runCoinsInBank()) + " of them left)" + (a.owed > 0 ? ", " + Money.gp(a.owed) + " still owed" : ", nothing owed now"));
+				log(a, "PAYBACK", "Paid the starting bank back " + Money.gp(paid) + " out of the run's own coins in the bank (" + Money.gp(a.runCoinsInBank()) + " of them left), nothing owed now");
 				if (a.owed == 0)
 				{
 					for (Attempt.Flag f : a.flags)
@@ -1842,7 +1842,7 @@ public class BossLadderPlugin extends Plugin
 						}
 					}
 				}
-				chat("Paid your bank back " + Money.gp(paid) + " from the run's coins in the bank.");
+				chat("Paid your bank back " + Money.exact(paid) + " from the run's coins in the bank.");
 			}
 			dirty = true;
 			requestSave();

@@ -269,12 +269,13 @@ final class Attempt
 	/**
 	 * Pays the starting bank back from the run's coins in the bank: those coins join the starting bank
 	 * and the charge comes off. Totals don't move (the cost was already counted); the debt is settled.
-	 * Returns the amount paid.
+	 * All of it or nothing: what was taken is forgotten once it's paid, so a part payment would leave the
+	 * rest owed with no way to put the items back instead. Returns the amount paid.
 	 */
 	long payBack()
 	{
-		long pay = Math.min(owed, runCoinsInBank());
-		if (pay <= 0)
+		long pay = owed;
+		if (pay <= 0 || runCoinsInBank() < pay)
 		{
 			return 0;
 		}
