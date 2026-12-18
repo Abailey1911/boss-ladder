@@ -101,7 +101,7 @@ public class OverlayPreviewTest
 					{
 						// label (orange) and number (its own color) on line one keep apart
 						int labelRight = -1, valueLeft = Integer.MAX_VALUE;
-						for (int y = y0; y < y0 + h / 2; y++)
+						for (int y = y0; y < y0 + (z.stacked() ? h : h / 2); y++)
 						{
 							for (int x = x0; x < x0 + w; x++)
 							{
@@ -117,7 +117,7 @@ public class OverlayPreviewTest
 							}
 						}
 						assertTrue(z + " box " + i + " lost its number", valueLeft != Integer.MAX_VALUE);
-						assertTrue(z + " box " + i + " label ends at " + labelRight + ", number starts at " + valueLeft, labelRight < 0 || valueLeft - labelRight >= 4);
+						assertTrue(z + " box " + i + " label ends at " + labelRight + ", number starts at " + valueLeft, z.stacked() || labelRight < 0 || valueLeft - labelRight >= 4);
 					}
 				}
 				// nothing drawn outside the reported size
@@ -132,6 +132,22 @@ public class OverlayPreviewTest
 					}
 				}
 			}
+		}
+	}
+
+	@Test
+	public void smallBoxesAreNarrowAndHoverHasTheRest() throws Exception
+	{
+		for (View v : awkward())
+		{
+			Graphics2D g = new BufferedImage(600, 200, BufferedImage.TYPE_INT_ARGB).createGraphics();
+			assertEquals(2 * 65 + OverlaySize.SMALL.gap(), LadderOverlay.draw(g, v, OverlaySize.SMALL).width);
+			g.dispose();
+		}
+		String tip = LadderOverlay.hover(typical());
+		for (String s : new String[]{"Boss #12-14", "Dagannoth Kings", "GP 1.25M", "Luck 132%", "11/62", "1:12:09"})
+		{
+			assertTrue(s + " in " + tip, tip.contains(s));
 		}
 	}
 

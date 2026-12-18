@@ -83,7 +83,7 @@ public interface BossLadderConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small suits stretched mode, which scales overlays up", section = display, position = 1)
+	@ConfigItem(keyName = "overlaySize", name = "Box size", description = "Small, Medium or Large. Small shows just the numbers: hover over the boxes for the rest", section = display, position = 1)
 	default OverlaySize overlaySize()
 	{
 		return OverlaySize.SMALL;

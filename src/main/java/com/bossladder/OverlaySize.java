@@ -46,10 +46,16 @@ public enum OverlaySize
 		return this == LARGE ? FontManager.getRunescapeFont() : FontManager.getRunescapeSmallFont();
 	}
 
+	/** Small boxes are too narrow for a label and its number side by side: the number goes under the label. */
+	boolean stacked()
+	{
+		return this == SMALL;
+	}
+
 	/** Space between text and the inside of the border, left/right and top/bottom. */
 	int padX()
 	{
-		return this == SMALL ? 5 : this == MEDIUM ? 7 : 9;
+		return this == SMALL ? 3 : this == MEDIUM ? 7 : 9;
 	}
 
 	int padY()
@@ -65,12 +71,12 @@ public enum OverlaySize
 	/** Narrowest box, so the grid doesn't jump around as numbers change. */
 	int minWidth()
 	{
-		return this == SMALL ? 96 : this == MEDIUM ? 124 : 168;
+		return this == SMALL ? 65 : this == MEDIUM ? 124 : 168;
 	}
 
 	/** Widest box: longer detail text is shortened with "…". */
 	int maxWidth()
 	{
-		return this == SMALL ? 130 : this == MEDIUM ? 165 : 220;
+		return this == SMALL ? 65 : this == MEDIUM ? 165 : 220;
 	}
 }

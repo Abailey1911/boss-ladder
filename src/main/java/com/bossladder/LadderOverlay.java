@@ -13,9 +13,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.inject.Inject;
+import net.runelite.api.Client;
+import net.runelite.api.Point;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.tooltip.Tooltip;
+import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 
 /**
  * Four boxes: boss number, current total, loot and supplies. Drawn from the plugin's last snapshot.
@@ -41,12 +45,16 @@ class LadderOverlay extends Overlay
 
 	private final BossLadderPlugin plugin;
 	private final BossLadderConfig config;
+	private final Client client;
+	private final TooltipManager tooltips;
 
 	@Inject
-	LadderOverlay(BossLadderPlugin plugin, BossLadderConfig config)
+	LadderOverlay(BossLadderPlugin plugin, BossLadderConfig config, Client client, TooltipManager tooltips)
 	{
 		this.plugin = plugin;
 		this.config = config;
+		this.client = client;
+		this.tooltips = tooltips;
 		setPosition(OverlayPosition.BOTTOM_RIGHT);
 		setMovable(true);
 	}
@@ -59,13 +67,31 @@ class LadderOverlay extends Overlay
 		{
 			return null;
 		}
-		return draw(g, v, config.overlaySize());
+		OverlaySize z = config.overlaySize();
+		Point mouse = client.getMouseCanvasPosition();
+		if (z.stacked() && mouse != null && getBounds().contains(mouse.getX(), mouse.getY()))
+		{
+			tooltips.add(new Tooltip(hover(v)));
+		}
+		return draw(g, v, z);
+	}
+
+	/** What the small boxes leave out. */
+	static String hover(View v)
+	{
+		List<String> out = new ArrayList<>();
+		for (Box b : boxes(v))
+		{
+			out.add((b.label.isEmpty() ? b.value : b.label + ": " + b.value) + (b.detail.isEmpty() ? "" : " · " + b.detail));
+		}
+		return String.join("</br>", out);
 	}
 
 	private static final class Box
 	{
 		final String label, value, detail;
 		final Color color;
+		Color detailColor = MUTED;
 
 		Box(String label, String value, Color color, String detail)
 		{
@@ -90,8 +116,8 @@ class LadderOverlay extends Overlay
 		});
 	}
 
-	/** Draws the boxes (four, plus what's owed to the bank); static so a test can render it to an image. */
-	static Dimension draw(Graphics2D g, View v, OverlaySize z)
+	/** The four boxes, plus what's owed to the bank. */
+	private static List<Box> boxes(View v)
 	{
 		List<Box> list = new ArrayList<>(Arrays.asList(
 			new Box("", v.active ? "Boss " + v.number : "#" + v.attempt + " over", LABEL,
@@ -102,6 +128,29 @@ class LadderOverlay extends Overlay
 		if (v.active && v.owed > 0)
 		{
 			list.add(new Box("Owe bank", Money.gp(v.owed), RED, v.canPay >= v.owed ? "Pay back in the panel" : "Deposit coins, Pay back"));
+		}
+		return list;
+	}
+
+	/** Label on line one, its number under it; the boss box keeps its number and name. */
+	private static Box stack(Box b, View v)
+	{
+		if (b.label.isEmpty())
+		{
+			return new Box("", v.active ? v.number : b.value, b.color, b.detail);
+		}
+		Box s = new Box("", b.label, LABEL, b.value);
+		s.detailColor = b.color;
+		return s;
+	}
+
+	/** Draws the boxes; static so a test can render it to an image. */
+	static Dimension draw(Graphics2D g, View v, OverlaySize z)
+	{
+		List<Box> list = boxes(v);
+		if (z.stacked())
+		{
+			list.replaceAll(b -> stack(b, v));
 		}
 		Box[] boxes = list.toArray(new Box[0]);
 
@@ -165,7 +214,7 @@ class LadderOverlay extends Overlay
 		if (!b.detail.isEmpty())
 		{
 			g.setFont(df);
-			shadow(g, fit(g.getFontMetrics(), b.detail, right - left), left, y + base2, MUTED);
+			shadow(g, fit(g.getFontMetrics(), b.detail, right - left), left, y + base2, b.detailColor);
 		}
 	}
 
