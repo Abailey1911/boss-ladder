@@ -446,6 +446,14 @@ public class AttemptTest
 		assertTrue(a.unpriced.isEmpty());
 	}
 
+	/** Charging a trident takes coins and runes and gives a charged one: not a shop purchase. */
+	@Test
+	public void chargingAnItemIsNotAPurchase()
+	{
+		assertTrue(BossLadderPlugin.usedUp(m(11908, 1, 560, 100, ItemID.COINS, 10_000), m(11907, 1, ItemID.COINS, 9_000)));
+		assertTrue(!BossLadderPlugin.usedUp(m(SHARK, 2, ItemID.COINS, 10_000), m(SHARK, 2, WHIP, 1, ItemID.COINS, 9_000)));
+	}
+
 	/** Uncharging a starting-bank trident: the runes inside aren't the run's, and all of it can be put back. */
 	@Test
 	public void whatComesOutOfAChargedItemIsTheStartingBanks()

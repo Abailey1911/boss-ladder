@@ -972,11 +972,24 @@ public class BossLadderPlugin extends Plugin
 		return a.player == null || a.player.isEmpty() ? "" : a.player + " · ";
 	}
 
+	/** Something other than coins went too: the coins were a fee (charging a trident, tanning, repairs), not a purchase. */
+	static boolean usedUp(Map<Integer, Long> before, Map<Integer, Long> after)
+	{
+		for (Map.Entry<Integer, Long> e : before.entrySet())
+		{
+			if (e.getKey() != ItemID.COINS && after.getOrDefault(e.getKey(), 0L) < e.getValue())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Coins went down and items came in, with the bank shut: a shop (or chest) purchase. */
 	private void shopCheck(Attempt a, Map<Integer, Long> before, Map<Integer, Long> after)
 	{
 		long coins = after.getOrDefault(ItemID.COINS, 0L) - before.getOrDefault(ItemID.COINS, 0L);
-		if (coins >= 0 || bankOpen())
+		if (coins >= 0 || bankOpen() || usedUp(before, after))
 		{
 			return;
 		}
