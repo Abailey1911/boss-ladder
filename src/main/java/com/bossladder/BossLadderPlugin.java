@@ -519,6 +519,7 @@ public class BossLadderPlugin extends Plugin
 		}
 		if (a != null && !bankUp && lastGeSlots != null && lastInvSeen != null)
 		{
+			geFromBank(a, offers);
 			Map<Integer, Long> left = new HashMap<>();
 			for (Map.Entry<Integer, Map<Integer, Long>> e : lastGeSlots.entrySet())
 			{
@@ -547,6 +548,56 @@ public class BossLadderPlugin extends Plugin
 		}
 		lastGeSlots = now;
 		lastInvSeen = inv;
+	}
+
+	/** New GE offers: {item put in, how many, how many were in the inventory before, tick to check}. */
+	private final List<long[]> gePlaced = new ArrayList<>();
+
+	/**
+	 * An offer put up straight from the bank (the GE takes the coins or items from it): the bank's contents
+	 * aren't sent again until it's opened, so what the inventory didn't give is taken off the bank here.
+	 * Without this a buy counted the item and still had the coins. Checked a tick later, once both have updated.
+	 */
+	private void geFromBank(Attempt a, GrandExchangeOffer[] offers)
+	{
+		for (java.util.Iterator<long[]> i = gePlaced.iterator(); i.hasNext(); )
+		{
+			long[] p = i.next();
+			if (tick < p[3])
+			{
+				continue;
+			}
+			i.remove();
+			int id = (int) p[0];
+			long n = fromBank(p[1], p[2], inv.getOrDefault(id, 0L), a.bank.getOrDefault(id, 0L));
+			if (n > 0)
+			{
+				Map<Integer, Long> bank = new HashMap<>(a.bank);
+				Money.add(bank, id, -n);
+				a.bank = bank;
+				log.debug("Boss Ladder: GE offer took {} x {} from the bank", n, id);
+				dirty = true;
+				requestSave();
+			}
+		}
+		for (int slot = 0; offers != null && slot < offers.length; slot++)
+		{
+			GrandExchangeOffer o = offers[slot];
+			if (o == null || o.getState() == GrandExchangeOfferState.EMPTY || lastGeSlots.containsKey(slot))
+			{
+				continue;
+			}
+			boolean buy = isBuy(o.getState());
+			int id = buy ? ItemID.COINS : itemManager.canonicalize(o.getItemId());
+			long n = buy ? (long) o.getPrice() * o.getTotalQuantity() : o.getTotalQuantity();
+			gePlaced.add(new long[]{id, n, lastInvSeen.getOrDefault(id, 0L), tick + 1});
+		}
+	}
+
+	/** Of what an offer needed, the part the inventory didn't give (at most what the bank has). */
+	static long fromBank(long needed, long invBefore, long invAfter, long inBank)
+	{
+		return Math.min(inBank, Math.max(0, needed - Math.max(0, invBefore - invAfter)));
 	}
 
 	/** What one GE slot holds: bought items and unspent coins, or unsold items and coins made. */
@@ -608,6 +659,7 @@ public class BossLadderPlugin extends Plugin
 			// GE slots can read empty while hopping or logging in: start comparing afresh once back in
 			lastGeSlots = null;
 			lastInvSeen = null;
+			gePlaced.clear();
 		}
 		if (e.getGameState() != GameState.LOGGED_IN && e.getGameState() != GameState.LOADING)
 		{

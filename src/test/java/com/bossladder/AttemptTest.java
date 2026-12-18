@@ -446,6 +446,16 @@ public class AttemptTest
 		assertTrue(a.unpriced.isEmpty());
 	}
 
+	/** A GE buy paid from the bank comes off the bank; one paid from the inventory doesn't. */
+	@Test
+	public void geOffersPutUpFromTheBank()
+	{
+		assertEquals(39_000, BossLadderPlugin.fromBank(39_000, 0, 0, 74_000));
+		assertEquals(0, BossLadderPlugin.fromBank(39_000, 50_000, 11_000, 74_000));
+		assertEquals(29_000, BossLadderPlugin.fromBank(39_000, 10_000, 0, 74_000));
+		assertEquals(20_000, BossLadderPlugin.fromBank(39_000, 0, 0, 20_000));
+	}
+
 	/** Charging a trident takes coins and runes and gives a charged one: not a shop purchase. */
 	@Test
 	public void chargingAnItemIsNotAPurchase()
