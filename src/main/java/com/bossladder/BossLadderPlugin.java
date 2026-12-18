@@ -96,6 +96,8 @@ public class BossLadderPlugin extends Plugin
 {
 	/** Ticks after a boss's last kill to pick up the loot before its supplies are totted up (~30s). */
 	private static final int GRACE_TICKS = 50;
+	/** Right after a login or hop the GE slots read empty until the game sends the offers: how long to not believe it. */
+	private static final int GE_SETTLE_TICKS = 10;
 	/** Ticks a kill-count message and a loot event for the same kill can be apart. */
 	private static final int SAME_KILL_TICKS = 15;
 	/** Fight Caves, Inferno, Gauntlet, Corrupted Gauntlet, Fortis Colosseum: deaths there lose nothing. */
@@ -142,6 +144,8 @@ public class BossLadderPlugin extends Plugin
 	private Map<Integer, Long> worn = new HashMap<>();
 	private int tick;
 	private int closeAtTick = -1;
+	/** From this tick an empty GE slot really is empty (see GE_SETTLE_TICKS); MAX_VALUE while logged out. */
+	private int geTrustTick = GE_SETTLE_TICKS;
 	private int lastPkTick = -1000;
 	private int lastSaveTick;
 	private boolean saveDue;
@@ -179,6 +183,7 @@ public class BossLadderPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		geTrustTick = tick + GE_SETTLE_TICKS;
 		io = Executors.newSingleThreadExecutor();
 		io.submit(() ->
 		{
@@ -494,6 +499,10 @@ public class BossLadderPlugin extends Plugin
 	 */
 	private void geToBank(Attempt a)
 	{
+		if (tick < geTrustTick)
+		{
+			return;
+		}
 		Map<Integer, Map<Integer, Long>> now = new HashMap<>();
 		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
 		if (offers != null)
@@ -598,6 +607,14 @@ public class BossLadderPlugin extends Plugin
 			// GE slots can read empty while hopping or logging in: start comparing afresh once back in
 			lastGeSlots = null;
 			lastInvSeen = null;
+		}
+		if (e.getGameState() != GameState.LOGGED_IN && e.getGameState() != GameState.LOADING)
+		{
+			geTrustTick = Integer.MAX_VALUE;
+		}
+		else if (e.getGameState() == GameState.LOGGED_IN && geTrustTick == Integer.MAX_VALUE)
+		{
+			geTrustTick = tick + GE_SETTLE_TICKS;
 		}
 		if (e.getGameState() == GameState.LOGGED_IN)
 		{
@@ -1088,6 +1105,10 @@ public class BossLadderPlugin extends Plugin
 		{
 			GrandExchangeOffer o = offers[slot];
 			boolean empty = o == null || o.getState() == GrandExchangeOfferState.EMPTY;
+			if (empty && tick < geTrustTick)
+			{
+				continue;
+			}
 			Map<Integer, Long> released = a.preOfferUpdate(slot, empty ? 0 : o.getItemId(), empty, empty ? 0 : o.getQuantitySold(), empty ? 0 : o.getSpent());
 			if (released != null)
 			{
@@ -1240,6 +1261,11 @@ public class BossLadderPlugin extends Plugin
 			requestSave();
 		}
 		crabTick(a);
+		if (tick == geTrustTick)
+		{
+			reconcileGe(); // slots still empty by now were collected while away
+			dirty = true;
+		}
 		geToBank(a);
 		potionStorageCheck(a);
 		if (a != null && a.closingRung >= 0 && closeAtTick >= 0 && tick >= closeAtTick && crabUntil < 0)
@@ -2337,7 +2363,7 @@ public class BossLadderPlugin extends Plugin
 	/** Money that came from nowhere, or more spent than earned, gets flagged (once per boss). */
 	private void checkMoney(Attempt a, View v)
 	{
-		if (a.closingRung >= 0 || geBusy())
+		if (a.closingRung >= 0 || geBusy() || tick < geTrustTick)
 		{
 			return;
 		}
