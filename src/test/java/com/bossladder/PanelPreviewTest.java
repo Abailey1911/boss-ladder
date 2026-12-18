@@ -51,10 +51,13 @@ public class PanelPreviewTest
 		v.luck = "88%";
 		v.luckLoot = 88_000;
 		v.luckExpected = 100_000;
-		v.banked.add("44.1k coins");
-		v.banked.add("20 x Monkfish (2.9k)");
-		v.banked.add("1 x Ardougne cloak 3 (200)");
-		v.banked.add("4 doses of Prayer potion (potion storage)");
+		v.banked.add(item(995, "Coins", 44_076, 44_076, "", false));
+		v.banked.add(item(385, "Shark", 20, 15_500, "", false));
+		v.banked.add(item(7946, "Monkfish", 20, 2_900, "", false));
+		v.banked.add(item(565, "Blood rune", 95, 28_100, "", false));
+		v.banked.add(item(556, "Air rune", 475, 2_900, "", false));
+		v.banked.add(item(0, "Prayer potion doses", 4, 0, "", false));
+		v.bankedValue = 101_500;
 		v.splits.add(split("#1", "Brutus", "6:10", 12_300, 2_000, "140%"));
 		v.splits.add(split("#2", "Obor", "14:52", 4_100, 9_800, "60%"));
 		View.Split barrows = split("#3", "Barrows", "31:05", 210_000, 30_100, "91%");
@@ -84,6 +87,9 @@ public class PanelPreviewTest
 			LadderPanel p = new LadderPanel(null, null);
 			lastPanel[0] = p;
 			p.update(v);
+			int closed = p.getPreferredSize().height;
+			open(p, "▸ Run's bank");
+			assertTrue("the bank list didn't open", p.getPreferredSize().height >= closed + 70);
 			open(p, "▸ Log & flags");
 			clickBoss(p, "#3");
 			p.setSize(new Dimension(242, Math.max(500, p.getPreferredSize().height)));

@@ -69,6 +69,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.NpcLootReceived;
 import net.runelite.client.game.ItemManager;
+import net.runelite.http.api.item.ItemPrice;
 import net.runelite.client.game.ItemStack;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -740,19 +741,55 @@ public class BossLadderPlugin extends Plugin
 		}
 	}
 
-	/** The run's own things in the bank and potion storage, worth most first. */
-	private List<String> bankedLines(Attempt a)
+	/**
+	 * The run's own things in the bank and potion storage, worth most first. Leaves out what's no use to list:
+	 * picked-up items (they don't count), free teleports, burnt food and the pet rock.
+	 */
+	private List<View.Item> banked(Attempt a)
 	{
-		List<long[]> items = new ArrayList<>();
-		a.runInBank().forEach((k, n) -> items.add(new long[]{k, n, k == ItemID.COINS ? n : price(a, k) * n}));
-		items.sort((x, y) -> Long.compare(y[2], x[2]));
-		List<String> lines = new ArrayList<>();
-		for (long[] it : items)
+		List<View.Item> out = new ArrayList<>();
+		a.runInBank().forEach((id, n) ->
 		{
-			lines.add(it[0] == ItemID.COINS ? Money.gp(it[1]) + " coins" : it[1] + " x " + name((int) it[0]) + (it[2] > 0 ? " (" + Money.gp(it[2]) + ")" : ""));
-		}
-		a.potionDoses.forEach((p, n) -> lines.add(n + " doses of " + p + " (potion storage)"));
-		return lines;
+			long own = n - Math.min(n, a.found.getOrDefault(id, 0L));
+			if (own > 0 && !freeTeleport(id) && !junk(name(id)))
+			{
+				out.add(item(a, id, own, 0));
+			}
+		});
+		out.sort((x, y) -> Long.compare(y.value, x.value));
+		a.potionDoses.forEach((potion, doses) ->
+		{
+			View.Item it = new View.Item();
+			it.id = potionIcon(potion);
+			it.name = potion + " doses";
+			it.qty = doses;
+			out.add(it);
+		});
+		return out;
+	}
+
+	static boolean junk(String name)
+	{
+		String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+		return n.startsWith("burnt ") || n.equals("pet rock");
+	}
+
+	private final Map<String, Integer> potionIcons = new HashMap<>();
+
+	/** The item whose picture stands for a potion in storage (its 4-dose version), or 0. */
+	private int potionIcon(String potion)
+	{
+		return potionIcons.computeIfAbsent(potion, p ->
+		{
+			for (ItemPrice i : itemManager.search(p + "(4)"))
+			{
+				if (i.getName().equalsIgnoreCase(p + "(4)"))
+				{
+					return i.getId();
+				}
+			}
+			return 0;
+		});
 	}
 
 	private static final Pattern DOSE = Pattern.compile("^(.+?)\\s*\\(([1-6])\\)$");
@@ -1522,7 +1559,11 @@ public class BossLadderPlugin extends Plugin
 		Map<Integer, Long> owned = owned(a);
 		long total = a.currentTotal(owned, x -> price(a, x));
 		Attempt.RungResult res = a.closeRung(ladder, total, owned);
-		List<String> banked = bankedLines(a);
+		List<String> banked = new ArrayList<>();
+		for (View.Item it : banked(a))
+		{
+			banked.add(it.id == ItemID.COINS ? Money.gp(it.qty) + " coins" : it.qty + " x " + it.name);
+		}
 		if (res != null && counts && !banked.isEmpty())
 		{
 			chat("The run's own in your bank: " + String.join(", ", banked.subList(0, Math.min(8, banked.size()))) + (banked.size() > 8 ? " and " + (banked.size() - 8) + " more" : "") + ". Take them out or sell them.");
@@ -2250,7 +2291,8 @@ public class BossLadderPlugin extends Plugin
 				v.lootIsLast = true;
 			}
 			v.outside = a.outside;
-			v.banked = bankedLines(a);
+			v.banked = banked(a);
+			v.bankedValue = a.potionValue + v.banked.stream().mapToLong(it -> it.value).sum();
 			v.openFlags = a.openFlags();
 			for (int i = 0; i < a.flags.size(); i++)
 			{

@@ -50,6 +50,8 @@ class LadderPanel extends PluginPanel
 	private boolean bottomOpen;
 	private boolean flagsTab;
 	private int logScroll;
+	/** The run's items in the bank: open or not. */
+	private boolean bankOpen;
 	/** Boss rows opened to show their breakdown, by number ("#4"). */
 	private final Set<String> openBosses = new HashSet<>();
 	private View last = new View();
@@ -61,6 +63,7 @@ class LadderPanel extends PluginPanel
 	private final Map<String, Object[]> parts = new HashMap<>();
 	/** The log shows this many of the newest lines; the full log stays in the attempt's file. */
 	static final int LOG_SHOWN = 100;
+	private static final int BANK_COLUMNS = 5;
 
 	LadderPanel(BossLadderPlugin plugin, ItemManager itemManager)
 	{
@@ -216,20 +219,15 @@ class LadderPanel extends PluginPanel
 			if (!v.banked.isEmpty())
 			{
 				// the run's own supplies and gp sitting in the bank: free to take out or sell
-				body.add(Box.createVerticalStrut(6));
-				JLabel h = text("The run's own in your bank", GOLD);
-				h.setToolTipText("Bought or looted on this run and banked: yours to take out, use or sell");
-				body.add(h);
-				int shown = Math.min(10, v.banked.size());
-				for (String line : v.banked.subList(0, shown))
+				body.add(toggle("Run's bank · " + v.banked.size() + " item" + (v.banked.size() == 1 ? "" : "s") + " · " + Money.gp(v.bankedValue), bankOpen, Color.LIGHT_GRAY, () -> bankOpen = !bankOpen));
+				if (bankOpen)
 				{
-					body.add(text(line, Color.LIGHT_GRAY));
-				}
-				if (v.banked.size() > shown)
-				{
-					JLabel more = text("and " + (v.banked.size() - shown) + " more", Color.GRAY);
-					more.setToolTipText("<html>" + String.join("<br>", v.banked.subList(shown, v.banked.size())).replace("&", "&amp;") + "</html>");
-					body.add(more);
+					StringBuilder bk = new StringBuilder();
+					for (View.Item it : v.banked)
+					{
+						bk.append(it.id).append(it.name).append('x').append(it.qty).append('=').append(it.value).append('\n');
+					}
+					body.add(part("banked", bk.toString(), () -> banked(v)));
 				}
 				body.add(Box.createVerticalStrut(4));
 			}
@@ -391,6 +389,34 @@ class LadderPanel extends PluginPanel
 			c.add(Box.createVerticalStrut(2));
 		}
 		return c;
+	}
+
+	/** The run's items in the bank as a grid of pictures, like the bank itself; hover for the name and value. */
+	private JPanel banked(View v)
+	{
+		JPanel g = new JPanel(new GridLayout(0, BANK_COLUMNS, 1, 1));
+		g.setAlignmentX(Component.LEFT_ALIGNMENT);
+		for (View.Item it : v.banked)
+		{
+			JLabel c = new JLabel();
+			c.setOpaque(true);
+			c.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+			c.setHorizontalAlignment(JLabel.CENTER);
+			c.setPreferredSize(new Dimension(40, 36));
+			c.setToolTipText(Money.exact(it.qty) + " x " + it.name + (it.value > 0 ? " (" + Money.gp(it.value) + ")" : ""));
+			if (it.id > 0 && itemManager != null)
+			{
+				itemManager.getImage(it.id, (int) Math.min(Integer.MAX_VALUE, it.qty), it.qty > 1).addTo(c);
+			}
+			else
+			{
+				c.setFont(FontManager.getRunescapeSmallFont());
+				c.setText(it.name);
+			}
+			g.add(c);
+		}
+		g.setMaximumSize(new Dimension(PluginPanel.PANEL_WIDTH, g.getPreferredSize().height));
+		return g;
 	}
 
 	private JPanel flags(View v)

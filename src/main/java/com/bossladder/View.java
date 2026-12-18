@@ -76,8 +76,9 @@ final class View
 	int bossesDone;
 	/** The bosses still to go, in order, one per line (hover text for the bosses count). */
 	String toGo;
-	/** The run's own things in the bank and potion storage, one per line ("10 x Shark (2.1k)"). */
-	List<String> banked = new ArrayList<>();
+	/** The run's own things in the bank and potion storage (quantity in doses, named "... doses"), and what they're worth. */
+	List<Item> banked = new ArrayList<>();
+	long bankedValue;
 	int bossCount;
 	/** Run time with seconds, for the overlay; left out of the panel's change check so it doesn't redraw every tick. */
 	transient String elapsed = "";

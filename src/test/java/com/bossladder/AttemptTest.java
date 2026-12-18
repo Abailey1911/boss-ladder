@@ -430,6 +430,29 @@ public class AttemptTest
 		assertTrue(a.rungTrade.isEmpty() && a.closingTrade.isEmpty());
 	}
 
+	/** Paying the bank back covers priced items; an untradeable put back later still goes to the starting bank. */
+	@Test
+	public void unpricedItemsStayTheStartingBanks()
+	{
+		int rock = 3695;
+		Attempt a = start(m(rock, 1, SHARK, 5, ItemID.COINS, 1_000));
+		a.bank = m(SHARK, 4, ItemID.COINS, 10_000);
+		a.useStash(a.bank, id -> id == rock ? 0 : P.of(id), N);
+		assertTrue(a.payBack() > 0);
+		assertTrue(a.taken.isEmpty());
+		a.bank = m(rock, 1, SHARK, 4, ItemID.COINS, 10_000);
+		assertEquals(1, a.returnStash(a.bank).size());
+		assertTrue(!a.runInBank().containsKey(rock));
+		assertTrue(a.unpriced.isEmpty());
+	}
+
+	@Test
+	public void junkIsLeftOutOfTheRunsBank()
+	{
+		assertTrue(BossLadderPlugin.junk("Burnt shark") && BossLadderPlugin.junk("Pet rock"));
+		assertTrue(!BossLadderPlugin.junk("Shark") && !BossLadderPlugin.junk("Rune crossbow"));
+	}
+
 	/** What the run banked is what the bank holds beyond the starting bank. */
 	@Test
 	public void runInBankIsBeyondTheStartingBank()

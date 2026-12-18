@@ -70,6 +70,8 @@ final class Attempt
 	Map<Integer, Long> stash = new HashMap<>();
 	/** Starting-bank items taken out and charged: item -> {quantity still out, cost per item}. */
 	Map<Integer, long[]> taken = new HashMap<>();
+	/** Taken items with no GE price, once the rest is paid for: there was nothing to pay, so they're still the starting bank's. */
+	Map<Integer, Long> unpriced = new HashMap<>();
 	/** What the run owes the starting bank for things taken out of it, until paid back in coins or put back. */
 	long owed;
 	/**
@@ -242,6 +244,17 @@ final class Attempt
 			}
 			out.add(new long[]{e.getKey(), back, refund});
 		}
+		for (Map.Entry<Integer, Long> e : new ArrayList<>(unpriced.entrySet()))
+		{
+			long back = Math.min(e.getValue(), bankNow.getOrDefault(e.getKey(), 0L) - stash.getOrDefault(e.getKey(), 0L));
+			if (back > 0)
+			{
+				Money.add(stash, e.getKey(), back);
+				unpriced.merge(e.getKey(), -back, Long::sum);
+				unpriced.remove(e.getKey(), 0L);
+				out.add(new long[]{e.getKey(), back, 0});
+			}
+		}
 		return out;
 	}
 
@@ -282,6 +295,13 @@ final class Attempt
 		Money.add(stash, ItemID.COINS, pay);
 		outside -= pay;
 		owed -= pay;
+		taken.forEach((id, t) ->
+		{
+			if (t[1] == 0)
+			{
+				Money.add(unpriced, id, t[0]);
+			}
+		});
 		taken.clear();
 		potionTaken.clear();
 		flaggedTaken.clear();
