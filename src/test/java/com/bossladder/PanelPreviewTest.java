@@ -90,6 +90,10 @@ public class PanelPreviewTest
 		{
 			LadderPanel p = new LadderPanel(null, null);
 			lastPanel[0] = p;
+			assertTrue("no Hide overlay button", button(p, "Hide overlay"));
+			p.overlayShown(false);
+			assertTrue("no Show overlay button", button(p, "Show overlay"));
+			p.overlayShown(true);
 			p.update(v);
 			int closed = p.getPreferredSize().height;
 			open(p, "▸ Run's bank");
@@ -250,6 +254,19 @@ public class PanelPreviewTest
 				collect((Container) k, out);
 			}
 		}
+	}
+
+	private static boolean button(java.awt.Container in, String text)
+	{
+		for (java.awt.Component c : in.getComponents())
+		{
+			if (c instanceof javax.swing.JButton && text.equals(((javax.swing.JButton) c).getText())
+				|| c instanceof java.awt.Container && button((java.awt.Container) c, text))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void layout(Component c)

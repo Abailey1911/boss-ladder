@@ -67,6 +67,8 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.events.ServerNpcLoot;
 import net.runelite.client.game.ItemManager;
 import net.runelite.http.api.item.ItemPrice;
@@ -116,6 +118,8 @@ public class BossLadderPlugin extends Plugin
 	private ItemManager itemManager;
 	@Inject
 	private OverlayManager overlayManager;
+	@Inject
+	private ConfigManager configManager;
 	@Inject
 	private ClientToolbar clientToolbar;
 	@Inject
@@ -202,6 +206,7 @@ public class BossLadderPlugin extends Plugin
 		icons = Luck.icons(gson);
 		overlayManager.add(overlay);
 		panel = new LadderPanel(this, itemManager);
+		panel.overlayShown(config.showOverlay());
 		navButton = NavigationButton.builder().tooltip("Boss Ladder").icon(icon()).priority(7).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
 		clientThread.invokeLater(() ->
@@ -1840,6 +1845,35 @@ public class BossLadderPlugin extends Plugin
 	}
 
 	// ---------------------------------------------------------------- panel actions (Swing thread)
+
+	/** The panel's Show/Hide overlay button: flips the "Show the run boxes" setting. */
+	void toggleOverlay()
+	{
+		configManager.setConfiguration(BossLadderConfig.GROUP, "showOverlay", !config.showOverlay());
+	}
+
+	/** Keeps the button right however the setting was changed: here, on the settings page or by a profile switch. */
+	@Subscribe
+	public void onConfigChanged(ConfigChanged e)
+	{
+		if (BossLadderConfig.GROUP.equals(e.getGroup()) && "showOverlay".equals(e.getKey()))
+		{
+			overlayButton();
+		}
+	}
+
+	@Subscribe
+	public void onProfileChanged(ProfileChanged e)
+	{
+		overlayButton();
+	}
+
+	private void overlayButton()
+	{
+		LadderPanel p = panel;
+		boolean shown = config.showOverlay();
+		SwingUtilities.invokeLater(() -> p.overlayShown(shown));
+	}
 
 	void startAttempt()
 	{

@@ -47,6 +47,8 @@ class LadderPanel extends PluginPanel
 	private final JPanel body = new JPanel();
 	private final JButton start = new JButton("Start attempt");
 	private final JButton end = new JButton("End attempt");
+	/** Turns the on-screen boxes on and off: the same setting as "Show the run boxes". */
+	private final JButton overlay = new JButton("Hide overlay");
 	private final ItemManager itemManager;
 	/** The Log & flags section: open or not, which tab, and how far the log is scrolled. */
 	private boolean bottomOpen;
@@ -85,7 +87,12 @@ class LadderPanel extends PluginPanel
 				plugin.endAttempt();
 			}
 		});
-		add(top, BorderLayout.NORTH);
+		overlay.setToolTipText("Show or hide the run's boxes on the game screen");
+		overlay.addActionListener(e -> plugin.toggleOverlay());
+		JPanel buttons = new JPanel(new BorderLayout(0, 6));
+		buttons.add(top, BorderLayout.NORTH);
+		buttons.add(overlay, BorderLayout.SOUTH);
+		add(buttons, BorderLayout.NORTH);
 
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		add(body, BorderLayout.CENTER);
@@ -108,6 +115,11 @@ class LadderPanel extends PluginPanel
 		{
 			plugin.panelShown(false);
 		}
+	}
+
+	void overlayShown(boolean shown)
+	{
+		overlay.setText(shown ? "Hide overlay" : "Show overlay");
 	}
 
 	void update(View v)
