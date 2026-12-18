@@ -446,6 +446,46 @@ public class AttemptTest
 		assertTrue(a.unpriced.isEmpty());
 	}
 
+	/** Uncharging a starting-bank trident: the runes inside aren't the run's, and all of it can be put back. */
+	@Test
+	public void whatComesOutOfAChargedItemIsTheStartingBanks()
+	{
+		int full = 11907, empty = 11908, death = 560;
+		Attempt.Prices p = id -> id == full ? 41_000 : id == empty ? 40_000 : id == death ? 200 : P.of(id);
+		Attempt a = start(m(full, 1, death, 100, ItemID.COINS, 1_000));
+		a.bank = m(death, 100, ItemID.COINS, 1_000);
+		a.useStash(a.bank, p, N);
+		long before = a.currentTotal(m(full, 1, death, 100, ItemID.COINS, 1_000), p);
+
+		Map<Integer, Long> owned = m(empty, 1, death, 1_038, ItemID.COINS, 1_000);
+		assertEquals(2, a.emptied(full, "Uncharge", 1, m(empty, 1, death, 938), id -> id == death, p).size());
+		assertEquals(before, a.currentTotal(owned, p));
+		assertEquals(40_000 + 938 * 200, a.owed);
+		// all of it back in the bank: nothing owed, nothing gained
+		a.bank = m(empty, 1, death, 1_038, ItemID.COINS, 1_000);
+		a.returnStash(a.bank);
+		assertEquals(0, a.owed);
+		assertEquals(0, a.outside);
+		assertTrue(a.runInBank().isEmpty());
+		// runes the run put in afterwards are the run's
+		assertTrue(a.emptied(full, "Uncharge", 1, m(empty, 1, death, 50), id -> id == death, p).isEmpty());
+	}
+
+	/** A trident that's been paid for is the run's, but the runes it came with still aren't. */
+	@Test
+	public void aPaidForItemStillHoldsTheStartingBanksCharges()
+	{
+		int full = 11907, empty = 11908, death = 560;
+		Attempt.Prices p = id -> id == full ? 41_000 : id == empty ? 40_000 : id == death ? 200 : P.of(id);
+		Attempt a = start(m(full, 1, ItemID.COINS, 1_000));
+		a.bank = m(ItemID.COINS, 100_000);
+		a.useStash(a.bank, p, N);
+		assertEquals(41_000, a.payBack());
+		Map<Integer, Long> out = a.emptied(full, "Uncharge", 1, m(empty, 1, death, 10), id -> id == death, p);
+		assertEquals(m(death, 10), out);
+		assertEquals(2_000, a.owed);
+	}
+
 	@Test
 	public void junkIsLeftOutOfTheRunsBank()
 	{

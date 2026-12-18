@@ -20,6 +20,7 @@ each, and gear up only with what the bosses drop.
 - **Paying your bank back**: anything taken from the starting bank is owed to it. The amount is set aside from the
   run's coins in the bank and paid when the next boss starts; if they don't cover it, the panel says how much to
   deposit. Put the items back before then and nothing is owed.
+  What comes out of a charged item (uncharging a trident, unloading a blowpipe) is the starting bank's as well.
 - **The run's own in your bank**: supplies and gp the run bought or looted and then banked stay the
   run's. Deposits and withdrawals are logged, and the panel (and chat, after each boss) lists what's
   there (open **Run's bank** in the panel), so you know what you can take back out or sell.

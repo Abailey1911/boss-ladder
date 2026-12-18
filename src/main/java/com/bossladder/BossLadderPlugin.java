@@ -639,6 +639,7 @@ public class BossLadderPlugin extends Plugin
 			{
 				shopCheck(a, inv, now);
 				foundCheck(a, inv, now);
+				emptyCheck(a, inv, now);
 				crabCheck(inv, now);
 			}
 			inv = now;
@@ -1056,6 +1057,12 @@ public class BossLadderPlugin extends Plugin
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked e)
 	{
+		if (active() != null && e.getItemId() > 0 && Attempt.EMPTY_OPTIONS.contains(e.getMenuOption()))
+		{
+			emptying = itemManager.canonicalize(e.getItemId());
+			emptyOption = e.getMenuOption();
+			emptyUntil = tick + 50; // there can be a "are you sure" first
+		}
 		MenuAction act = e.getMenuAction();
 		if (active() == null || act == null || !act.name().startsWith("GROUND_ITEM_") || !"Take".equals(e.getMenuOption()))
 		{
@@ -1088,6 +1095,46 @@ public class BossLadderPlugin extends Plugin
 				return;
 			}
 		}
+	}
+
+	/** The charged item being emptied, how, and until which tick to expect what comes out of it. */
+	private int emptying = -1, emptyUntil;
+	private String emptyOption;
+
+	/** What comes out of a charged item from the starting bank (a trident's runes) is the starting bank's too. */
+	private void emptyCheck(Attempt a, Map<Integer, Long> before, Map<Integer, Long> after)
+	{
+		if (emptying < 0)
+		{
+			return;
+		}
+		if (tick > emptyUntil)
+		{
+			emptying = -1;
+			return;
+		}
+		long lost = Math.max(0, before.getOrDefault(emptying, 0L) - after.getOrDefault(emptying, 0L));
+		Map<Integer, Long> gained = new HashMap<>();
+		after.forEach((id, n) ->
+		{
+			long d = n - before.getOrDefault(id, 0L);
+			if (d > 0 && id != ItemID.COINS)
+			{
+				gained.put(id, d);
+			}
+		});
+		if (gained.isEmpty() || lost == 0 && (bankUp || !"Unload".equals(emptyOption)))
+		{
+			return;
+		}
+		Map<Integer, Long> out = a.emptied(emptying, emptyOption, lost, gained, id -> itemManager.getItemComposition(id).isStackable(), id -> price(a, id));
+		if (!out.isEmpty())
+		{
+			log(a, "EMPTIED", emptyOption + " " + name(emptying) + ": " + names(out) + " came from the starting bank too. Put back, it's refunded");
+			dirty = true;
+			requestSave();
+		}
+		emptying = -1;
 	}
 
 	/** Items from a pending "Take" that turned up in the inventory are set aside as found. */

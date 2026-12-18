@@ -72,6 +72,10 @@ final class Attempt
 	Map<Integer, long[]> taken = new HashMap<>();
 	/** Taken items with no GE price, once the rest is paid for: there was nothing to pay, so they're still the starting bank's. */
 	Map<Integer, Long> unpriced = new HashMap<>();
+	/** Inventory options that empty a charged item (a trident's runes, a blowpipe's darts and scales). */
+	static final List<String> EMPTY_OPTIONS = java.util.Arrays.asList("Uncharge", "Unload", "Dismantle");
+	/** "item:option" for items taken from the starting bank and not emptied that way yet: what's inside is the starting bank's. */
+	java.util.Set<String> filled = new java.util.HashSet<>();
 	/** What the run owes the starting bank for things taken out of it, until paid back in coins or put back. */
 	long owed;
 	/**
@@ -203,6 +207,10 @@ final class Attempt
 			t[0] += used;
 			t[1] = unit;
 			owed += cost;
+			for (String o : EMPTY_OPTIONS)
+			{
+				filled.add(e.getKey() + ":" + o);
+			}
 			if (have <= 0)
 			{
 				stash.remove(e.getKey());
@@ -213,6 +221,48 @@ final class Attempt
 			}
 			// untradeables (a fire cape, a quest item) have no price but taking them is still flagged
 			out.add(used + " x " + names.of(e.getKey()) + " (" + (cost > 0 ? Money.gp(cost) : "no GE price") + ")");
+		}
+		return out;
+	}
+
+	/**
+	 * An item from the starting bank was emptied: what came out of it was in there before the run, so it's
+	 * charged like anything else taken from the starting bank (and refunded once it's put back). If the item
+	 * itself hasn't been paid for, the emptied one takes its place. lost is how many of the item are gone
+	 * (0 when it stays the same item). Returns what was charged: item -> quantity, empty if it was the run's.
+	 */
+	Map<Integer, Long> emptied(int item, String option, long lost, Map<Integer, Long> gained, java.util.function.IntPredicate stackable, Prices p)
+	{
+		Map<Integer, Long> out = new LinkedHashMap<>();
+		if (!filled.remove(item + ":" + option))
+		{
+			return out;
+		}
+		long[] t = taken.get(item);
+		long swap = t == null ? 0 : Math.min(lost, t[0]);
+		if (swap > 0)
+		{
+			outside -= swap * t[1];
+			owed = Math.max(0, owed - swap * t[1]);
+			t[0] -= swap;
+			if (t[0] <= 0)
+			{
+				taken.remove(item);
+			}
+		}
+		for (Map.Entry<Integer, Long> e : gained.entrySet())
+		{
+			if (swap <= 0 && !stackable.test(e.getKey()))
+			{
+				continue; // the item itself, already paid for
+			}
+			long unit = p.of(e.getKey()), cost = unit * e.getValue();
+			long[] g = taken.computeIfAbsent(e.getKey(), k -> new long[]{0, unit});
+			g[0] += e.getValue();
+			g[1] = unit;
+			outside += cost;
+			owed += cost;
+			out.put(e.getKey(), e.getValue());
 		}
 		return out;
 	}
