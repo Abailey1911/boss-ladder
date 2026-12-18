@@ -50,6 +50,12 @@ final class Ladder
 			}
 		}
 
+		/** The corpse is looted when the player likes, so its loot can come long after the kill and isn't another kill. */
+		boolean lootedByHand()
+		{
+			return "Royal Titans".equals(name);
+		}
+
 		Boss label(String l)
 		{
 			label = l;

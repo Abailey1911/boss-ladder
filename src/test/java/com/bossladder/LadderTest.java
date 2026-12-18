@@ -71,6 +71,21 @@ public class LadderTest
 		assertEquals("Theatre of Blood", l.bossOf("Theatre of Blood").name);
 	}
 
+	/** Either corpse is the Royal Titans' loot, and looting it late isn't another kill. */
+	@Test
+	public void titansAreLootedByHand()
+	{
+		Ladder l = all();
+		Ladder.Rung titans = l.rungOf("Royal Titans");
+		for (String corpse : new String[]{"Branda the Fire Queen", "Eldric the Ice King"})
+		{
+			assertEquals(titans.index, l.rungOf(corpse).index);
+			assertEquals("Royal Titans", Ladder.lootBoss(titans, corpse).name);
+			assertTrue(l.bossOf(corpse).lootedByHand());
+		}
+		assertFalse(l.bossOf("Vorkath").lootedByHand());
+	}
+
 	@Test
 	public void defaultsAndToggles()
 	{

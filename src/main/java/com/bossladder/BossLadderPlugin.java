@@ -67,7 +67,7 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.NpcLootReceived;
+import net.runelite.client.events.ServerNpcLoot;
 import net.runelite.client.game.ItemManager;
 import net.runelite.http.api.item.ItemPrice;
 import net.runelite.client.game.ItemStack;
@@ -1355,17 +1355,21 @@ public class BossLadderPlugin extends Plugin
 		}
 	}
 
+	/**
+	 * A boss's loot as the game itself reports it (what RuneLite's loot tracker uses). NpcLootReceived only sees
+	 * drops landing on the ground, so it missed the Royal Titans, whose corpse is looted into the inventory.
+	 */
 	@Subscribe
-	public void onNpcLootReceived(NpcLootReceived e)
+	public void onServerNpcLoot(ServerNpcLoot e)
 	{
-		NPC npc = e.getNpc();
-		onLoot(npc == null ? null : npc.getName(), e.getItems());
+		String name = e.getComposition().getName();
+		onLoot(name == null ? null : Text.removeTags(name), new ArrayList<>(e.getItems()));
 	}
 
 	@Subscribe
 	public void onLootReceived(LootReceived e)
 	{
-		// NPC kills already came through NpcLootReceived; this catches chests, raids and clue caskets.
+		// NPC kills already came through ServerNpcLoot; this catches chests, raids and clue caskets.
 		if (e.getType() == LootRecordType.NPC || e.getType() == LootRecordType.PLAYER)
 		{
 			return;
@@ -1562,7 +1566,7 @@ public class BossLadderPlugin extends Plugin
 		{
 			onKill(b.name);   // no kill-count message for this boss
 		}
-		else if (r.index == a.rung && tick - lastKillTick.get(b.name) >= SAME_KILL_TICKS)
+		else if (r.index == a.rung && !b.lootedByHand() && tick - lastKillTick.get(b.name) >= SAME_KILL_TICKS)
 		{
 			onKill(b.name);
 		}
